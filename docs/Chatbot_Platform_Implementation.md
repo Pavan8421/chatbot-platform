@@ -192,11 +192,11 @@ Full auth cycle works from UI: register → login → me → refresh → logout.
 
 ### Frontend — Projects module
 
-- [ ] `api/projects.js`
-- [ ] Page: project list
-- [ ] Create project form/modal
-- [ ] Project detail route `/projects/:projectId`
-- [ ] Edit + delete actions
+- [x] `api/projects.js`
+- [x] Page: project list
+- [x] Create project form/modal
+- [x] Project detail route `/projects/:projectId`
+- [x] Edit + delete actions
 
 ### Done when
 
