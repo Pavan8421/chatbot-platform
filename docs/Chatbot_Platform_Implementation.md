@@ -208,29 +208,29 @@ Authenticated user can CRUD their own projects from the UI.
 
 ### Backend — shared pieces
 
-- [ ] Model: `prompts` with `UNIQUE(project_id)` (table via `create_all` / manual Postgres sync)
-- [ ] `schemas/prompt.py`
-- [ ] `repositories/prompt_repository.py`
-- [ ] `services/prompt_service.py` (+ invalidate Redis prompt cache on write)
+- [x] Model: `prompts` with `UNIQUE(project_id)` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/prompt.py`
+- [x] `repositories/prompt_repository.py`
+- [x] `services/prompt_service.py` (+ invalidate Redis prompt cache on write)
 
 ### Backend — endpoint by endpoint
 
 #### 3.1 `GET /projects/{projectId}/prompt`
 
-- [ ] Ownership via project
-- [ ] Return system_prompt, model, temperature (create default if missing, if that was the chosen approach)
-- [ ] Smoke: owner gets prompt; non-owner fails
+- [x] Ownership via project
+- [x] Return system_prompt, model, temperature (create default if missing, if that was the chosen approach)
+- [x] Smoke: owner gets prompt; non-owner fails
 
 #### 3.2 `PUT /projects/{projectId}/prompt`
 
-- [ ] Upsert prompt fields
-- [ ] Cache invalidate
-- [ ] Smoke: GET reflects update
+- [x] Upsert prompt fields
+- [x] Cache invalidate
+- [x] Smoke: GET reflects update
 
 ### Frontend — Prompts module
 
-- [ ] Prompt editor on project detail (textarea + model/temperature if exposed)
-- [ ] Save calls PUT; load calls GET
+- [x] Prompt editor on project detail (textarea + model/temperature if exposed)
+- [x] Save calls PUT; load calls GET
 
 ### Done when
 
@@ -242,39 +242,39 @@ User can view and save a system prompt for a project.
 
 ### Backend — shared pieces
 
-- [ ] Model: `conversations` (table via `create_all` / manual Postgres sync)
-- [ ] `schemas/conversation.py`
-- [ ] `repositories/conversation_repository.py`
-- [ ] `services/conversation_service.py` (ownership via project)
+- [x] Model: `conversations` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/conversation.py`
+- [x] `repositories/conversation_repository.py`
+- [x] `services/conversation_service.py` (ownership via project)
 
 ### Backend — endpoint by endpoint
 
 #### 4.1 `GET /projects/{projectId}/conversations`
 
-- [ ] List conversations for project
-- [ ] Smoke: scoped to project + owner
+- [x] List conversations for project
+- [x] Smoke: scoped to project + owner
 
 #### 4.2 `POST /projects/{projectId}/conversations`
 
-- [ ] Body: title (optional/default)
-- [ ] Smoke: conversation appears in list
+- [x] Body: title (optional/default)
+- [x] Smoke: conversation appears in list
 
 #### 4.3 `GET /conversations/{conversationId}`
 
-- [ ] Ownership via conversation → project → user
-- [ ] Smoke: non-owner fails
+- [x] Ownership via conversation → project → user
+- [x] Smoke: non-owner fails
 
 #### 4.4 `DELETE /conversations/{conversationId}`
 
-- [ ] Delete conversation (+ messages cascade)
-- [ ] Smoke: removed from list
+- [x] Delete conversation (+ messages cascade)
+- [x] Smoke: removed from list
 
 ### Frontend — Conversations module
 
-- [ ] Conversation list in project view (sidebar)
-- [ ] New conversation action
-- [ ] Select conversation → navigate to chat view shell
-- [ ] Delete conversation
+- [x] Conversation list in project view (sidebar)
+- [x] New conversation action
+- [x] Select conversation → navigate to chat view shell
+- [x] Delete conversation
 
 ### Done when
 

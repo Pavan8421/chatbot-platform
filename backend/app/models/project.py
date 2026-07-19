@@ -32,3 +32,14 @@ class Project(Base):
     )
 
     user = relationship("User", back_populates="projects")
+    prompt = relationship(
+        "Prompt",
+        back_populates="project",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    conversations = relationship(
+        "Conversation",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )

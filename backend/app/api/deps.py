@@ -10,7 +10,9 @@ from app.db.redis import get_redis_client
 from app.db.session import get_db
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.services.conversation_service import ConversationService
 from app.services.project_service import ProjectService
+from app.services.prompt_service import PromptService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -29,6 +31,19 @@ def get_auth_service(db: Session = Depends(get_database_session)) -> AuthService
 
 def get_project_service(db: Session = Depends(get_database_session)) -> ProjectService:
     return ProjectService(db)
+
+
+def get_prompt_service(
+    db: Session = Depends(get_database_session),
+    redis_client: redis.Redis = Depends(get_redis),
+) -> PromptService:
+    return PromptService(db, redis_client)
+
+
+def get_conversation_service(
+    db: Session = Depends(get_database_session),
+) -> ConversationService:
+    return ConversationService(db)
 
 
 def get_current_user(
