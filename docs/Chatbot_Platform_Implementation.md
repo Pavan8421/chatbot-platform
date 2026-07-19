@@ -92,52 +92,52 @@ Venv is active and deps install cleanly; health endpoint returns OK; frontend lo
 
 ### Backend — models & shared pieces (once)
 
-- [ ] Models: `users`, `refresh_tokens` (tables via `create_all` on startup)
-- [ ] `repositories/user_repository.py`
-- [ ] `repositories/refresh_token_repository.py`
-- [ ] `services/auth_service.py`
-- [ ] `schemas/auth.py`
-- [ ] `api/deps.py` — `get_current_user` (Bearer access token)
+- [x] Models: `users`, `refresh_tokens` (tables via `create_all` on startup)
+- [x] `repositories/user_repository.py`
+- [x] `repositories/refresh_token_repository.py`
+- [x] `services/auth_service.py`
+- [x] `schemas/auth.py`
+- [x] `api/deps.py` — `get_current_user` (Bearer access token)
 - [ ] Rate limit hooks for auth routes (can be stubbed then tightened in Phase 9)
 
 ### Backend — endpoint by endpoint
 
 #### 1.1 `POST /auth/register`
 
-- [ ] Schema: name, email, password → user + tokens response
-- [ ] Service: hash password, create user, issue access + refresh
-- [ ] Endpoint
-- [ ] Smoke: register returns access token; user row in DB; refresh stored hashed
+- [x] Schema: name, email, password → user + tokens response
+- [x] Service: hash password, create user, issue access + refresh
+- [x] Endpoint
+- [x] Smoke: register returns access token; user row in DB; refresh stored hashed
 
 #### 1.2 `POST /auth/login`
 
-- [ ] Schema: email, password
-- [ ] Service: verify credentials, issue tokens
-- [ ] Endpoint
-- [ ] Smoke: wrong password → 401; success → tokens
+- [x] Schema: email, password
+- [x] Service: verify credentials, issue tokens
+- [x] Endpoint
+- [x] Smoke: wrong password → 401; success → tokens
 
 #### 1.3 `GET /auth/me`
 
-- [ ] Requires `get_current_user`
-- [ ] Endpoint returns current user profile
-- [ ] Smoke: with access token → user; without → 401
+- [x] Requires `get_current_user`
+- [x] Endpoint returns current user profile
+- [x] Smoke: with access token → user; without → 401
 
 #### 1.4 `POST /auth/refresh`
 
-- [ ] Schema / cookie or body for refresh token
-- [ ] Service: validate, revoke old, rotate, issue new pair
-- [ ] Endpoint
-- [ ] Smoke: refresh works; old refresh rejected after rotation
+- [x] Schema / cookie or body for refresh token
+- [x] Service: validate, revoke old, rotate, issue new pair
+- [x] Endpoint
+- [x] Smoke: refresh works; old refresh rejected after rotation
 
 #### 1.5 `POST /auth/logout`
 
-- [ ] Service: revoke refresh (DB + Redis revoke list if enabled)
-- [ ] Endpoint
-- [ ] Smoke: after logout, refresh fails
+- [x] Service: revoke refresh (DB + Redis revoke list if enabled)
+- [x] Endpoint
+- [x] Smoke: after logout, refresh fails
 
 ### Backend — unit tests
 
-- [ ] `test_auth_service.py` — register/login helpers, refresh rotation, logout revoke
+- [x] `test_auth_service.py` — register/login helpers, refresh rotation, logout revoke
 
 ### Frontend — Auth module
 
