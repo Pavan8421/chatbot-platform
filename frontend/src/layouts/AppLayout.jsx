@@ -1,4 +1,5 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom'
+import { logout as logoutRequest } from '@/api/auth'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/store/authStore'
 
@@ -7,9 +8,15 @@ export function AppLayout() {
   const user = useAuthStore((s) => s.user)
   const clearAuth = useAuthStore((s) => s.clearAuth)
 
-  function handleSignOut() {
-    clearAuth()
-    navigate('/login', { replace: true })
+  async function handleSignOut() {
+    try {
+      await logoutRequest()
+    } catch {
+      // Still clear local session if API logout fails.
+    } finally {
+      clearAuth()
+      navigate('/login', { replace: true })
+    }
   }
 
   return (

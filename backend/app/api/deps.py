@@ -10,6 +10,7 @@ from app.db.redis import get_redis_client
 from app.db.session import get_db
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.services.project_service import ProjectService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,6 +25,10 @@ def get_redis() -> redis.Redis:
 
 def get_auth_service(db: Session = Depends(get_database_session)) -> AuthService:
     return AuthService(db)
+
+
+def get_project_service(db: Session = Depends(get_database_session)) -> ProjectService:
+    return ProjectService(db)
 
 
 def get_current_user(

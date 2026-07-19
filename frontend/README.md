@@ -1,4 +1,4 @@
-# Frontend (Phase 0)
+# Frontend
 
 ## Setup
 
@@ -11,11 +11,11 @@ npm run dev
 
 App: http://localhost:5173
 
-Vite proxies `/api` → `http://127.0.0.1:8000`. Start the backend and Docker (Postgres/Redis) for the home health check.
+Vite proxies `/api` → `http://127.0.0.1:8000`. Start Docker (Postgres/Redis) and the backend first.
 
-## Phase 0 notes
+## Auth (Phase 1)
 
-- Routes: `/login`, `/register`, `/` (protected)
-- Auth store: access token in memory (Zustand)
-- Login/Register forms are shells; use **Continue as guest (dev)** to open the protected home
-- shadcn-style primitives live under `src/components/ui` (Button, Input, Label)
+- Register / Login → access token in memory (Zustand), refresh token in httpOnly cookie
+- App bootstrap calls `/auth/refresh` to restore session
+- Axios retries once on `401` via refresh
+- Sign out calls `/auth/logout` and clears local session

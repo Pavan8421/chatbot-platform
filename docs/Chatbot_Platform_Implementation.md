@@ -141,11 +141,11 @@ Venv is active and deps install cleanly; health endpoint returns OK; frontend lo
 
 ### Frontend — Auth module
 
-- [ ] `api/auth.js` — register, login, refresh, logout, me
-- [ ] Axios interceptor: attach access token; on 401 try refresh once
-- [ ] Pages: `Login`, `Register`
-- [ ] Protected route wrapper (redirect if no session)
-- [ ] Store: set/clear access token; load `me` on app start via refresh if cookie/session exists
+- [x] `api/auth.js` — register, login, refresh, logout, me
+- [x] Axios interceptor: attach access token; on 401 try refresh once
+- [x] Pages: `Login`, `Register`
+- [x] Protected route wrapper (redirect if no session)
+- [x] Store: set/clear access token; load `me` on app start via refresh if cookie/session exists
 
 ### Done when
 
@@ -157,38 +157,38 @@ Full auth cycle works from UI: register → login → me → refresh → logout.
 
 ### Backend — shared pieces
 
-- [ ] Model: `projects` (table via `create_all` / manual Postgres sync)
-- [ ] `schemas/project.py`
-- [ ] `repositories/project_repository.py`
-- [ ] `services/project_service.py` (ownership on every op)
+- [x] Model: `projects` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/project.py`
+- [x] `repositories/project_repository.py`
+- [x] `services/project_service.py` (ownership on every op)
 - [ ] Optional: create default empty prompt row on project create (or lazy in Phase 3)
 
 ### Backend — endpoint by endpoint
 
 #### 2.1 `GET /projects`
 
-- [ ] List projects for current user only
-- [ ] Smoke: user A does not see user B projects
+- [x] List projects for current user only
+- [x] Smoke: user A does not see user B projects
 
 #### 2.2 `POST /projects`
 
-- [ ] Body: name, description
-- [ ] Smoke: created project has `user_id` = current user
+- [x] Body: name, description
+- [x] Smoke: created project has `user_id` = current user
 
 #### 2.3 `GET /projects/{projectId}`
 
-- [ ] Ownership check → 404/403 if not owner
-- [ ] Smoke: other user’s id fails
+- [x] Ownership check → 404/403 if not owner
+- [x] Smoke: other user’s id fails
 
 #### 2.4 `PUT /projects/{projectId}`
 
-- [ ] Update name/description
-- [ ] Smoke: owner ok; non-owner fails
+- [x] Update name/description
+- [x] Smoke: owner ok; non-owner fails
 
 #### 2.5 `DELETE /projects/{projectId}`
 
-- [ ] Delete (cascade strategy: DB cascades or explicit)
-- [ ] Smoke: deleted project gone from list
+- [x] Delete (cascade strategy: DB cascades or explicit)
+- [x] Smoke: deleted project gone from list
 
 ### Frontend — Projects module
 
