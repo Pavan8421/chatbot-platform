@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import httpx
+
+from app.core.config import get_settings
+from app.core.exceptions import ProviderError
+from app.services.llm.base import LLMMessage, LLMProvider, LLMResult
+
+
+class OpenAIResponsesProvider(LLMProvider):
+    """OpenAI Responses API client (httpx)."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        timeout_seconds: float | None = None,
+    ):
+        settings = get_settings()
+        self.api_key = api_key if api_key is not None else settings.openai_api_key
+        self.base_url = (base_url or settings.openai_base_url).rstrip("/")
+        self.timeout_seconds = (
+            timeout_seconds
+            if timeout_seconds is not None
+            else settings.openai_timeout_seconds
+        )
+
+    def generate(
+        self,
+        *,
+        messages: list[LLMMessage],
+        model: str,
+        temperature: float,
+        system_prompt: str = "",
+    ) -> LLMResult:
+        if not self.api_key:
+            raise ProviderError("OpenAI API key is not configured")
+
+        input_items: list[dict] = []
+        if system_prompt.strip():
+            input_items.append({"role": "system", "content": system_prompt})
+        for message in messages:
+            input_items.append({"role": message.role, "content": message.content})
+
+        payload = {
+            "model": model,
+            "temperature": temperature,
+            "input": input_items,
+        }
+
+        try:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                response = client.post(
+                    f"{self.base_url}/responses",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderError("OpenAI request timed out") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError("OpenAI request failed") from exc
+
+        if response.status_code == 429:
+            raise ProviderError("OpenAI rate limited", code="provider_rate_limited")
+        if response.status_code >= 400:
+            detail = _safe_error_detail(response)
+            raise ProviderError(f"OpenAI error: {detail}")
+
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderError("OpenAI returned invalid JSON") from exc
+
+        content = _extract_output_text(data)
+        if not content:
+            raise ProviderError("OpenAI returned an empty response")
+
+        usage = data.get("usage") or {}
+        token_usage = usage.get("total_tokens")
+        if token_usage is None:
+            input_tokens = usage.get("input_tokens") or 0
+            output_tokens = usage.get("output_tokens") or 0
+            if input_tokens or output_tokens:
+                token_usage = int(input_tokens) + int(output_tokens)
+
+        return LLMResult(content=content, token_usage=token_usage)
+
+
+def _safe_error_detail(response: httpx.Response) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        text = (response.text or "").strip()
+        return text[:200] or f"HTTP {response.status_code}"
+
+    error = payload.get("error")
+    if isinstance(error, dict) and error.get("message"):
+        return str(error["message"])
+    if isinstance(error, str):
+        return error
+    return f"HTTP {response.status_code}"
+
+
+def _extract_output_text(data: dict) -> str:
+    """Pull assistant text from Responses API payload variants."""
+    output_text = data.get("output_text")
+    if isinstance(output_text, str) and output_text.strip():
+        return output_text.strip()
+
+    chunks: list[str] = []
+    for item in data.get("output") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") not in (None, "message"):
+            continue
+        for part in item.get("content") or []:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") in ("output_text", "text") and part.get("text"):
+                chunks.append(str(part["text"]))
+
+    return "\n".join(chunks).strip()

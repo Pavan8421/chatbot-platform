@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { getConversation } from '@/api/conversations'
+import { ChatComposer } from '@/components/ChatComposer'
+import { MessageList } from '@/components/MessageList'
 
 function getErrorMessage(error) {
   const detail = error?.response?.data?.detail
@@ -9,7 +12,8 @@ function getErrorMessage(error) {
 }
 
 export function ChatPage() {
-  const { conversationId } = useParams()
+  const { projectId, conversationId } = useParams()
+  const [isSending, setIsSending] = useState(false)
 
   const {
     data: conversation,
@@ -37,17 +41,20 @@ export function ChatPage() {
   }
 
   return (
-    <div className="flex min-h-[28rem] flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]">
-      <div className="border-b border-[var(--color-border)] px-5 py-4">
+    <div className="flex h-full max-h-[70vh] min-h-[28rem] flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] lg:max-h-none">
+      <div className="shrink-0 border-b border-[var(--color-border)] px-5 py-4">
         <h2 className="text-lg font-semibold tracking-tight">{conversation.title}</h2>
         <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
-          Chat shell — messages arrive in the next phase
+          Chat with your project assistant
         </p>
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 py-12 text-center">
-        <p className="text-sm text-[var(--color-muted-foreground)]">
-          No messages yet. Sending will be available once chat is wired up.
-        </p>
+      <MessageList conversationId={conversationId} isSending={isSending} />
+      <div className="shrink-0">
+        <ChatComposer
+          conversationId={conversationId}
+          projectId={projectId}
+          onPendingChange={setIsSending}
+        />
       </div>
     </div>
   )

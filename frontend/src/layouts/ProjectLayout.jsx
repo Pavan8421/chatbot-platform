@@ -178,9 +178,11 @@ export function ProjectLayout() {
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <ConversationSidebar projectId={projectId} />
-        <div className="min-w-0">
+      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:h-[calc(100vh-14rem)] lg:min-h-[28rem]">
+        <div className="min-h-[20rem] lg:min-h-0 lg:h-full">
+          <ConversationSidebar projectId={projectId} />
+        </div>
+        <div className="min-h-[28rem] min-w-0 lg:min-h-0 lg:h-full">
           <Outlet />
         </div>
       </div>

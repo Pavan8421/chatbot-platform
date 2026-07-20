@@ -51,6 +51,7 @@ export function ConversationSidebar({ projectId }) {
         queryKey: ['projects', projectId, 'conversations'],
       })
       queryClient.removeQueries({ queryKey: ['conversations', deletedId] })
+      queryClient.removeQueries({ queryKey: ['conversations', deletedId, 'messages'] })
       setActionError('')
       if (deletedId === activeConversationId) {
         navigate(`/projects/${projectId}`, { replace: true })

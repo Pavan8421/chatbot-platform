@@ -31,3 +31,13 @@ class ConflictError(AppError):
 class RateLimitError(AppError):
     def __init__(self, message: str = "Too many requests", *, code: str = "rate_limited"):
         super().__init__(message, status_code=429, code=code)
+
+
+class ProviderError(AppError):
+    def __init__(
+        self,
+        message: str = "Upstream provider unavailable",
+        *,
+        code: str = "provider_error",
+    ):
+        super().__init__(message, status_code=503, code=code)

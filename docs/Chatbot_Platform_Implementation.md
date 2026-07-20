@@ -286,30 +286,30 @@ User can create/list/open/delete conversations under a project.
 
 ### Backend — shared pieces
 
-- [ ] Model: `messages` + index `(conversation_id, created_at, id)` (table via `create_all` / manual Postgres sync)
-- [ ] `schemas/message.py` — item + `{ items, next_cursor, has_more }`
-- [ ] `repositories/message_repository.py` — cursor query
-- [ ] `services/message_service.py` — encode/decode cursor, pagination shaping
+- [x] Model: `messages` + index `(conversation_id, created_at, id)` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/message.py` — item + `{ items, next_cursor, has_more }`
+- [x] `repositories/message_repository.py` — cursor query
+- [x] `services/message_service.py` — encode/decode cursor, pagination shaping
 
 ### Backend — endpoint by endpoint
 
 #### 5.1 `GET /conversations/{conversationId}/messages?cursor=&limit=`
 
-- [ ] Default limit 50, max 100
-- [ ] Order `created_at ASC, id ASC`
-- [ ] Opaque cursor
-- [ ] Ownership check
+- [x] Default limit 50, max 100
+- [x] Order `created_at ASC, id ASC`
+- [x] Opaque cursor
+- [x] Ownership check
 - [ ] Smoke: empty list; after seeding messages, `next_cursor` / `has_more` behave correctly
 
 ### Backend — unit tests
 
-- [ ] `test_message_service.py` — cursor encode/decode, page shaping
+- [x] `test_message_service.py` — cursor encode/decode, page shaping
 
 ### Frontend — Messages module
 
-- [ ] Fetch first page on conversation open
-- [ ] Render message list (user / assistant)
-- [ ] “Load older” or infinite scroll via `next_cursor` if needed (MVP: first page may be enough if chat always appends)
+- [x] Fetch first page on conversation open
+- [x] Render message list (user / assistant)
+- [x] “Load older” or infinite scroll via `next_cursor` if needed (MVP: first page may be enough if chat always appends)
 
 ### Done when
 
@@ -321,36 +321,36 @@ Messages API returns stable cursor pages; UI shows history for a conversation.
 
 ### Backend — shared pieces
 
-- [ ] `schemas/chat.py` — `{ content }` request; assistant message (or pair) response
-- [ ] `services/llm/base.py` + `services/llm/openai_responses.py`
-- [ ] `services/chat_service.py` — full flow from design doc
-- [ ] `services/cache_service.py` — read project/prompt (optional in this phase; harden in Phase 9)
-- [ ] Rate limit check on chat (stub or real)
+- [x] `schemas/chat.py` — `{ content }` request; assistant message (or pair) response
+- [x] `services/llm/base.py` + `services/llm/openai_responses.py`
+- [x] `services/chat_service.py` — full flow from design doc
+- [x] `services/cache_service.py` — read project/prompt (optional in this phase; harden in Phase 9)
+- [x] Rate limit check on chat (stub or real)
 
 ### Backend — endpoint by endpoint
 
 #### 6.1 `POST /conversations/{conversationId}/chat`
 
-- [ ] Validate JWT + ownership + rate limit
-- [ ] Save user message
-- [ ] Load prompt (+ files if Phase 7/8 done; else prompt + history only)
-- [ ] Bounded history window
-- [ ] Call OpenAI Responses API
-- [ ] Save assistant message
-- [ ] Return response
+- [x] Validate JWT + ownership + rate limit
+- [x] Save user message
+- [x] Load prompt (+ files if Phase 7/8 done; else prompt + history only)
+- [x] Bounded history window
+- [x] Call OpenAI Responses API
+- [x] Save assistant message
+- [x] Return response
 - [ ] Smoke: round-trip message appears in GET messages; errors map to clear HTTP status
 
 ### Backend — unit tests
 
-- [ ] `test_chat_service.py` — orchestration with mocked LLM + repos
+- [x] `test_chat_service.py` — orchestration with mocked LLM + repos
 
 ### Frontend — Chat module
 
-- [ ] Chat input + send button
-- [ ] Optimistic user message (optional) or wait for response
-- [ ] Append assistant reply to list
-- [ ] Loading and error states
-- [ ] Disable send while in flight
+- [x] Chat input + send button
+- [x] Optimistic user message (optional) or wait for response
+- [x] Append assistant reply to list
+- [x] Loading and error states
+- [x] Disable send while in flight
 
 ### Done when
 
