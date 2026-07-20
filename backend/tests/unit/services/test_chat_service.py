@@ -31,6 +31,8 @@ def chat_service(db, redis_client):
     service.cache = MagicMock()
     service.file_service = MagicMock()
     service.file_service.list_provider_file_ids.return_value = []
+    service.file_service.list_conversation_provider_file_ids.return_value = []
+    service.file_service.attach_files_to_message.return_value = []
     return service
 
 
@@ -148,6 +150,100 @@ class TestChatService:
             "file-123",
             "file-456",
         ]
+        chat_service.file_service.list_provider_file_ids.assert_called_once_with(
+            conversation.project_id,
+        )
+        chat_service.file_service.list_conversation_provider_file_ids.assert_called_once_with(
+            conversation.id,
+        )
+
+    def test_chat_merges_project_and_conversation_file_ids(self, chat_service):
+        user = _make_user()
+        conversation = _make_conversation()
+        user_message = _make_message(
+            conversation_id=conversation.id,
+            role="user",
+            content="Summarize the docs",
+        )
+        assistant_message = _make_message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content="Summary",
+        )
+
+        chat_service.conversations.get_conversation.return_value = conversation
+        chat_service.messages.create.side_effect = [user_message, assistant_message]
+        chat_service.cache.get_prompt.return_value = {
+            "system_prompt": "",
+            "model": "gpt-4o-mini",
+            "temperature": 0.7,
+        }
+        chat_service.messages.list_recent.return_value = [user_message]
+        chat_service.file_service.list_provider_file_ids.return_value = [
+            "file-project",
+            "file-shared",
+        ]
+        chat_service.file_service.list_conversation_provider_file_ids.return_value = [
+            "file-shared",
+            "file-conversation",
+        ]
+        chat_service.llm.generate.return_value = LLMResult(content="Summary")
+
+        chat_service.chat(user, conversation.id, content="Summarize the docs")
+
+        assert chat_service.llm.generate.call_args.kwargs["file_ids"] == [
+            "file-project",
+            "file-shared",
+            "file-conversation",
+        ]
+
+    def test_chat_links_file_ids_to_user_message(self, chat_service):
+        user = _make_user()
+        conversation = _make_conversation()
+        file_id = uuid.uuid4()
+        user_message = _make_message(
+            conversation_id=conversation.id,
+            role="user",
+            content="See attached",
+        )
+        assistant_message = _make_message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content="Got it",
+        )
+        attached = MagicMock(
+            id=file_id,
+            filename="notes.pdf",
+            mime_type="application/pdf",
+            size=12,
+        )
+
+        chat_service.conversations.get_conversation.return_value = conversation
+        chat_service.messages.create.side_effect = [user_message, assistant_message]
+        chat_service.cache.get_prompt.return_value = {
+            "system_prompt": "",
+            "model": "gpt-4o-mini",
+            "temperature": 0.7,
+        }
+        chat_service.messages.list_recent.return_value = [user_message]
+        chat_service.file_service.attach_files_to_message.return_value = [attached]
+        chat_service.llm.generate.return_value = LLMResult(content="Got it")
+
+        result = chat_service.chat(
+            user,
+            conversation.id,
+            content="See attached",
+            file_ids=[file_id],
+        )
+
+        chat_service.file_service.attach_files_to_message.assert_called_once_with(
+            user,
+            conversation.id,
+            [file_id],
+            user_message.id,
+        )
+        assert len(result.user_message.files) == 1
+        assert result.user_message.files[0].filename == "notes.pdf"
 
     def test_chat_uses_per_send_model_override(self, chat_service):
         user = _make_user()

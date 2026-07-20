@@ -19,6 +19,9 @@ class CacheService:
     def files_key(self, project_id: uuid.UUID) -> str:
         return f"files:project:{project_id}"
 
+    def conversation_files_key(self, conversation_id: uuid.UUID) -> str:
+        return f"files:conversation:{conversation_id}"
+
     def get_prompt(self, project_id: uuid.UUID) -> dict | None:
         try:
             raw = self.client.get(self.prompt_key(project_id))
@@ -76,5 +79,40 @@ class CacheService:
     def invalidate_project_files(self, project_id: uuid.UUID) -> None:
         try:
             self.client.delete(self.files_key(project_id))
+        except redis.RedisError:
+            return
+
+    def get_conversation_files(self, conversation_id: uuid.UUID) -> list[dict] | None:
+        try:
+            raw = self.client.get(self.conversation_files_key(conversation_id))
+        except redis.RedisError:
+            return None
+        if not raw:
+            return None
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        if isinstance(payload, list):
+            return payload
+        return None
+
+    def set_conversation_files(
+        self,
+        conversation_id: uuid.UUID,
+        items: list[dict],
+    ) -> None:
+        try:
+            self.client.setex(
+                self.conversation_files_key(conversation_id),
+                self.FILES_TTL_SECONDS,
+                json.dumps(items),
+            )
+        except redis.RedisError:
+            return
+
+    def invalidate_conversation_files(self, conversation_id: uuid.UUID) -> None:
+        try:
+            self.client.delete(self.conversation_files_key(conversation_id))
         except redis.RedisError:
             return

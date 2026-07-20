@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.api.router import api_router
 from app.core.config import get_settings
@@ -17,6 +18,25 @@ import app.models  # noqa: F401
 def init_db() -> None:
     """Create missing tables from SQLAlchemy models (no Alembic)."""
     Base.metadata.create_all(bind=engine)
+    # create_all does not add columns to existing tables.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                ALTER TABLE conversation_files
+                ADD COLUMN IF NOT EXISTS message_id UUID
+                REFERENCES messages(id) ON DELETE SET NULL
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_conversation_files_message_id
+                ON conversation_files (message_id)
+                """
+            )
+        )
 
 
 @asynccontextmanager

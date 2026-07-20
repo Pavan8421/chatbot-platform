@@ -36,3 +36,8 @@ class Conversation(Base):
         back_populates="conversation",
         cascade="all, delete-orphan",
     )
+    files = relationship(
+        "ConversationFile",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )

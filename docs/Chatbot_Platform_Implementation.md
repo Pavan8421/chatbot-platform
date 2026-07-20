@@ -401,15 +401,35 @@ Uploaded project files are associated and used (or at least stored) for the proj
 
 Same pattern as Phase 7, scoped to conversation:
 
+### Backend — shared pieces
+
+- [x] Model: `conversation_files` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/file.py` — conversation file response/list
+- [x] `repositories/file_repository.py` — conversation-scoped methods
+- [x] `services/file_service.py` — upload/list/delete for conversation files
+- [x] Wire conversation files into `chat_service` context (merge with project files)
+- [x] Cache invalidate on write
+- [x] Rate limit on upload
+
 ### Backend — endpoint by endpoint
 
 #### 8.1 `GET /conversations/{conversationId}/files`
+
+- [x] List metadata for owner
+
 #### 8.2 `POST /conversations/{conversationId}/files`
+
+- [x] Multipart upload → OpenAI → DB row
+- [ ] Smoke: file listed; `provider_file_id` set
+
 #### 8.3 `DELETE /conversations/{conversationId}/files/{fileId}`
+
+- [x] Delete provider file (best effort) + DB row
+- [ ] Smoke: gone from list; chat no longer includes it
 
 ### Frontend
 
-- [ ] Attach files within conversation/chat view
+- [x] Attach files within conversation/chat view
 
 Skip this phase if time is tight; project files alone satisfy the assignment good-to-have.
 

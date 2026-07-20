@@ -1,4 +1,5 @@
 from app.models.conversation import Conversation
+from app.models.conversation_file import ConversationFile
 from app.models.message import Message
 from app.models.project import Project
 from app.models.project_file import ProjectFile
@@ -14,4 +15,5 @@ __all__ = [
     "Conversation",
     "Message",
     "ProjectFile",
+    "ConversationFile",
 ]

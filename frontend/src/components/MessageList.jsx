@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { FileText } from 'lucide-react'
 import { listMessages } from '@/api/messages'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
@@ -92,6 +93,7 @@ function MessageContent({ content }) {
 
 function MessageBubble({ message }) {
   const isUser = message.role === 'user'
+  const files = message.files ?? []
 
   return (
     <div
@@ -108,6 +110,24 @@ function MessageBubble({ message }) {
         <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wide opacity-70">
           {isUser ? 'You' : 'Assistant'}
         </p>
+        {files.length > 0 ? (
+          <ul className="mb-2 flex flex-col gap-1">
+            {files.map((file) => (
+              <li
+                key={file.id}
+                className={cn(
+                  'inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs',
+                  isUser ? 'bg-black/15' : 'bg-[var(--color-card)] border border-[var(--color-border)]',
+                )}
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                <span className="truncate" title={file.filename}>
+                  {file.filename}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <MessageContent content={message.content} />
       </div>
     </div>

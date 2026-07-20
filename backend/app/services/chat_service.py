@@ -10,6 +10,7 @@ from app.repositories.file_repository import FileRepository
 from app.repositories.message_repository import MessageRepository
 from app.repositories.prompt_repository import PromptRepository
 from app.schemas.chat import ChatResponse
+from app.schemas.file import MessageFileResponse
 from app.schemas.message import MessageResponse
 from app.services.cache_service import CacheService
 from app.services.conversation_service import ConversationService
@@ -50,6 +51,7 @@ class ChatService:
         *,
         content: str,
         model: str | None = None,
+        file_ids: list[uuid.UUID] | None = None,
     ) -> ChatResponse:
         text = content.strip()
         if not text:
@@ -67,6 +69,12 @@ class ChatService:
             role="user",
             content=text,
         )
+        attached_files = self.file_service.attach_files_to_message(
+            user,
+            conversation.id,
+            file_ids or [],
+            user_message.id,
+        )
         self.db.commit()
         self.db.refresh(user_message)
 
@@ -80,14 +88,26 @@ class ChatService:
             for row in history
             if row.role in ("user", "assistant")
         ]
-        file_ids = self.file_service.list_provider_file_ids(conversation.project_id)
+        project_file_ids = self.file_service.list_provider_file_ids(
+            conversation.project_id,
+        )
+        conversation_file_ids = self.file_service.list_conversation_provider_file_ids(
+            conversation.id,
+        )
+        # Project files first, then conversation-scoped; preserve order, skip dupes.
+        merged_file_ids: list[str] = []
+        seen: set[str] = set()
+        for file_id in [*project_file_ids, *conversation_file_ids]:
+            if file_id and file_id not in seen:
+                seen.add(file_id)
+                merged_file_ids.append(file_id)
 
         result = self.llm.generate(
             messages=llm_messages,
             model=model_override or prompt["model"],
             temperature=float(prompt["temperature"]),
             system_prompt=str(prompt.get("system_prompt") or ""),
-            file_ids=file_ids or None,
+            file_ids=merged_file_ids or None,
         )
 
         assistant_message = self.messages.create(
@@ -100,8 +120,20 @@ class ChatService:
         self.db.refresh(assistant_message)
 
         return ChatResponse(
-            user_message=MessageResponse.model_validate(user_message),
-            assistant_message=MessageResponse.model_validate(assistant_message),
+            user_message=self._message_response(user_message, attached_files),
+            assistant_message=self._message_response(assistant_message),
+        )
+
+    @staticmethod
+    def _message_response(message, files=None) -> MessageResponse:
+        return MessageResponse(
+            id=message.id,
+            conversation_id=message.conversation_id,
+            role=message.role,
+            content=message.content,
+            token_usage=message.token_usage,
+            created_at=message.created_at,
+            files=[MessageFileResponse.model_validate(row) for row in (files or [])],
         )
 
     def _load_prompt(self, project_id: uuid.UUID) -> dict:

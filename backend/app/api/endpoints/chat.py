@@ -22,4 +22,5 @@ def chat(
         conversation_id,
         content=payload.content,
         model=payload.model,
+        file_ids=payload.file_ids,
     )

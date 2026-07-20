@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.models.message import Message
 from app.models.user import User
+from app.repositories.file_repository import FileRepository
 from app.repositories.message_repository import MessageRepository
+from app.schemas.file import MessageFileResponse
 from app.schemas.message import MessagePageResponse, MessageResponse
 from app.services.conversation_service import ConversationService
 
@@ -20,6 +22,7 @@ class MessageService:
     def __init__(self, db: Session):
         self.db = db
         self.messages = MessageRepository(db)
+        self.files = FileRepository(db)
         self.conversations = ConversationService(db)
 
     def list_messages(
@@ -51,10 +54,38 @@ class MessageService:
             self.encode_cursor(page_rows[-1]) if has_more and page_rows else None
         )
 
+        files_by_message = self._files_by_message_id([row.id for row in page_rows])
         return MessagePageResponse(
-            items=[MessageResponse.model_validate(row) for row in page_rows],
+            items=[
+                self._to_response(row, files_by_message.get(row.id, []))
+                for row in page_rows
+            ],
             next_cursor=next_cursor,
             has_more=has_more,
+        )
+
+    def _files_by_message_id(
+        self,
+        message_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, list]:
+        rows = self.files.list_by_message_ids(message_ids)
+        grouped: dict[uuid.UUID, list] = {}
+        for row in rows:
+            if row.message_id is None:
+                continue
+            grouped.setdefault(row.message_id, []).append(row)
+        return grouped
+
+    @staticmethod
+    def _to_response(message: Message, files: list | None = None) -> MessageResponse:
+        return MessageResponse(
+            id=message.id,
+            conversation_id=message.conversation_id,
+            role=message.role,
+            content=message.content,
+            token_usage=message.token_usage,
+            created_at=message.created_at,
+            files=[MessageFileResponse.model_validate(row) for row in (files or [])],
         )
 
     @staticmethod

@@ -19,3 +19,23 @@ export async function uploadProjectFile(projectId, file) {
 export async function deleteProjectFile(projectId, fileId) {
   await api.delete(`/projects/${projectId}/files/${fileId}`)
 }
+
+export async function listConversationFiles(conversationId) {
+  const { data } = await api.get(`/conversations/${conversationId}/files`)
+  return data
+}
+
+export async function uploadConversationFile(conversationId, file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const { data } = await api.post(`/conversations/${conversationId}/files`, formData, {
+    headers: {
+      'Content-Type': undefined,
+    },
+  })
+  return data
+}
+
+export async function deleteConversationFile(conversationId, fileId) {
+  await api.delete(`/conversations/${conversationId}/files/${fileId}`)
+}
