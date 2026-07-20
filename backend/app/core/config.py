@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     chat_rate_limit: int = 30
     chat_rate_window_seconds: int = 60
 
+    upload_rate_limit: int = 20
+    upload_rate_window_seconds: int = 60
+
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @property

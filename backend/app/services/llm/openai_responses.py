@@ -33,6 +33,7 @@ class OpenAIResponsesProvider(LLMProvider):
         model: str,
         temperature: float,
         system_prompt: str = "",
+        file_ids: list[str] | None = None,
     ) -> LLMResult:
         if not self.api_key:
             raise ProviderError("OpenAI API key is not configured")
@@ -40,8 +41,23 @@ class OpenAIResponsesProvider(LLMProvider):
         input_items: list[dict] = []
         if system_prompt.strip():
             input_items.append({"role": "system", "content": system_prompt})
-        for message in messages:
-            input_items.append({"role": message.role, "content": message.content})
+
+        last_index = len(messages) - 1
+        for index, message in enumerate(messages):
+            attach_files = (
+                bool(file_ids)
+                and index == last_index
+                and message.role == "user"
+            )
+            if attach_files:
+                content: list[dict] = [
+                    {"type": "input_file", "file_id": file_id}
+                    for file_id in file_ids or []
+                ]
+                content.append({"type": "input_text", "text": message.content})
+                input_items.append({"role": "user", "content": content})
+            else:
+                input_items.append({"role": message.role, "content": message.content})
 
         payload = {
             "model": model,

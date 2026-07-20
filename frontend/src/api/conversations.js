@@ -15,6 +15,11 @@ export async function getConversation(conversationId) {
   return data
 }
 
+export async function updateConversation(conversationId, payload) {
+  const { data } = await api.patch(`/conversations/${conversationId}`, payload)
+  return data
+}
+
 export async function deleteConversation(conversationId) {
   await api.delete(`/conversations/${conversationId}`)
 }

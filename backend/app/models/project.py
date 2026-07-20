@@ -43,3 +43,8 @@ class Project(Base):
         back_populates="project",
         cascade="all, delete-orphan",
     )
+    files = relationship(
+        "ProjectFile",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )

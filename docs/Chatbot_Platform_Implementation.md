@@ -362,34 +362,34 @@ End-to-end chat works against OpenAI for an owned conversation.
 
 ### Backend — shared pieces
 
-- [ ] Model: `project_files` (table via `create_all` / manual Postgres sync)
-- [ ] `schemas/file.py`
-- [ ] `repositories/file_repository.py`
-- [ ] `services/file_service.py` — upload to OpenAI Files API, store `provider_file_id`
-- [ ] Wire files into `chat_service` context
-- [ ] Cache invalidate on write
-- [ ] Rate limit on upload
+- [x] Model: `project_files` (table via `create_all` / manual Postgres sync)
+- [x] `schemas/file.py`
+- [x] `repositories/file_repository.py`
+- [x] `services/file_service.py` — upload to OpenAI Files API, store `provider_file_id`
+- [x] Wire files into `chat_service` context
+- [x] Cache invalidate on write
+- [x] Rate limit on upload
 
 ### Backend — endpoint by endpoint
 
 #### 7.1 `GET /projects/{projectId}/files`
 
-- [ ] List metadata for owner
+- [x] List metadata for owner
 
 #### 7.2 `POST /projects/{projectId}/files`
 
-- [ ] Multipart upload → OpenAI → DB row
+- [x] Multipart upload → OpenAI → DB row
 - [ ] Smoke: file listed; `provider_file_id` set
 
 #### 7.3 `DELETE /projects/{projectId}/files/{fileId}`
 
-- [ ] Delete provider file (best effort) + DB row
+- [x] Delete provider file (best effort) + DB row
 - [ ] Smoke: gone from list; chat no longer includes it
 
 ### Frontend — Project files module
 
-- [ ] Upload control on project detail
-- [ ] File list + delete
+- [x] Upload control on project detail
+- [x] File list + delete
 
 ### Done when
 

@@ -29,6 +29,8 @@ def chat_service(db, redis_client):
     service.prompts = MagicMock()
     service.conversations = MagicMock()
     service.cache = MagicMock()
+    service.file_service = MagicMock()
+    service.file_service.list_provider_file_ids.return_value = []
     return service
 
 
@@ -108,8 +110,44 @@ class TestChatService:
         assert llm_kwargs["system_prompt"] == "Be helpful"
         assert llm_kwargs["messages"][0].role == "user"
         assert llm_kwargs["messages"][0].content == "Hello"
+        assert llm_kwargs.get("file_ids") in (None, [])
         assert db.commit.call_count == 2
         assert chat_service.messages.create.call_count == 2
+
+    def test_chat_passes_project_file_ids_to_llm(self, chat_service):
+        user = _make_user()
+        conversation = _make_conversation()
+        user_message = _make_message(
+            conversation_id=conversation.id,
+            role="user",
+            content="Summarize the docs",
+        )
+        assistant_message = _make_message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content="Summary",
+        )
+
+        chat_service.conversations.get_conversation.return_value = conversation
+        chat_service.messages.create.side_effect = [user_message, assistant_message]
+        chat_service.cache.get_prompt.return_value = {
+            "system_prompt": "",
+            "model": "gpt-4o-mini",
+            "temperature": 0.7,
+        }
+        chat_service.messages.list_recent.return_value = [user_message]
+        chat_service.file_service.list_provider_file_ids.return_value = [
+            "file-123",
+            "file-456",
+        ]
+        chat_service.llm.generate.return_value = LLMResult(content="Summary")
+
+        chat_service.chat(user, conversation.id, content="Summarize the docs")
+
+        assert chat_service.llm.generate.call_args.kwargs["file_ids"] == [
+            "file-123",
+            "file-456",
+        ]
 
     def test_chat_uses_per_send_model_override(self, chat_service):
         user = _make_user()

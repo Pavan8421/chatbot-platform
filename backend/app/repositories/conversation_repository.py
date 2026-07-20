@@ -17,14 +17,28 @@ class ConversationRepository:
             .all()
         )
 
+    def count_by_project(self, project_id: uuid.UUID) -> int:
+        return (
+            self.db.query(Conversation)
+            .filter(Conversation.project_id == project_id)
+            .count()
+        )
+
     def get_by_id(self, conversation_id: uuid.UUID) -> Conversation | None:
         return self.db.get(Conversation, conversation_id)
 
     def create(self, *, project_id: uuid.UUID, title: str) -> Conversation:
         conversation = Conversation(
             project_id=project_id,
-            title=title.strip() or "New conversation",
+            title=title.strip() or "Conversation 1",
         )
+        self.db.add(conversation)
+        self.db.flush()
+        self.db.refresh(conversation)
+        return conversation
+
+    def update(self, conversation: Conversation, *, title: str) -> Conversation:
+        conversation.title = title.strip()
         self.db.add(conversation)
         self.db.flush()
         self.db.refresh(conversation)

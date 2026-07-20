@@ -27,6 +27,15 @@ class RateLimitService:
             action="chat",
         )
 
+    def check_upload(self, user_id: uuid.UUID) -> None:
+        settings = get_settings()
+        self._check(
+            key=f"rl:upload:{user_id}",
+            limit=settings.upload_rate_limit,
+            window_seconds=settings.upload_rate_window_seconds,
+            action="upload",
+        )
+
     def _check(self, *, key: str, limit: int, window_seconds: int, action: str) -> None:
         if not self.enabled or limit <= 0:
             return

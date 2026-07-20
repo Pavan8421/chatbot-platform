@@ -25,5 +25,6 @@ class LLMProvider(ABC):
         model: str,
         temperature: float,
         system_prompt: str = "",
+        file_ids: list[str] | None = None,
     ) -> LLMResult:
         raise NotImplementedError

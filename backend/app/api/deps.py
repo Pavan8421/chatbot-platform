@@ -12,10 +12,12 @@ from app.models.user import User
 from app.services.auth_service import AuthService
 from app.services.chat_service import ChatService
 from app.services.conversation_service import ConversationService
+from app.services.file_service import FileService
 from app.services.message_service import MessageService
 from app.services.project_service import ProjectService
 from app.services.prompt_service import PromptService
 from app.services.rate_limit_service import RateLimitService
+from app.services.llm.openai_files import OpenAIFilesClient
 from app.services.llm.openai_responses import OpenAIResponsesProvider
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -62,16 +64,31 @@ def get_rate_limit_service(
     return RateLimitService(redis_client)
 
 
+def get_file_service(
+    db: Session = Depends(get_database_session),
+    redis_client: redis.Redis = Depends(get_redis),
+    rate_limiter: RateLimitService = Depends(get_rate_limit_service),
+) -> FileService:
+    return FileService(
+        db,
+        redis_client,
+        files_client=OpenAIFilesClient(),
+        rate_limiter=rate_limiter,
+    )
+
+
 def get_chat_service(
     db: Session = Depends(get_database_session),
     redis_client: redis.Redis = Depends(get_redis),
     rate_limiter: RateLimitService = Depends(get_rate_limit_service),
+    file_service: FileService = Depends(get_file_service),
 ) -> ChatService:
     return ChatService(
         db,
         redis_client,
         llm=OpenAIResponsesProvider(),
         rate_limiter=rate_limiter,
+        file_service=file_service,
     )
 
 

@@ -5,14 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
-from app.models.message import Message
 from app.models.user import User
+from app.repositories.file_repository import FileRepository
 from app.repositories.message_repository import MessageRepository
 from app.repositories.prompt_repository import PromptRepository
 from app.schemas.chat import ChatResponse
 from app.schemas.message import MessageResponse
 from app.services.cache_service import CacheService
 from app.services.conversation_service import ConversationService
+from app.services.file_service import FileService
 from app.services.llm.base import LLMMessage, LLMProvider
 from app.services.llm.openai_responses import OpenAIResponsesProvider
 from app.services.rate_limit_service import RateLimitService
@@ -26,14 +27,21 @@ class ChatService:
         *,
         llm: LLMProvider | None = None,
         rate_limiter: RateLimitService | None = None,
+        file_service: FileService | None = None,
     ):
         self.db = db
         self.messages = MessageRepository(db)
         self.prompts = PromptRepository(db)
+        self.files = FileRepository(db)
         self.conversations = ConversationService(db)
         self.cache = CacheService(redis_client)
         self.rate_limiter = rate_limiter or RateLimitService(redis_client)
         self.llm = llm or OpenAIResponsesProvider()
+        self.file_service = file_service or FileService(
+            db,
+            redis_client,
+            rate_limiter=self.rate_limiter,
+        )
 
     def chat(
         self,
@@ -72,12 +80,14 @@ class ChatService:
             for row in history
             if row.role in ("user", "assistant")
         ]
+        file_ids = self.file_service.list_provider_file_ids(conversation.project_id)
 
         result = self.llm.generate(
             messages=llm_messages,
             model=model_override or prompt["model"],
             temperature=float(prompt["temperature"]),
             system_prompt=str(prompt.get("system_prompt") or ""),
+            file_ids=file_ids or None,
         )
 
         assistant_message = self.messages.create(

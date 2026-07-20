@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, status
 
 from app.api.deps import get_conversation_service, get_current_user
 from app.models.user import User
-from app.schemas.conversation import ConversationCreate, ConversationResponse
+from app.schemas.conversation import (
+    ConversationCreate,
+    ConversationResponse,
+    ConversationUpdate,
+)
 from app.services.conversation_service import ConversationService
 
 project_conversations_router = APIRouter(prefix="/projects", tags=["conversations"])
@@ -50,6 +54,21 @@ def get_conversation(
     conversation_service: ConversationService = Depends(get_conversation_service),
 ) -> ConversationResponse:
     conversation = conversation_service.get_conversation(current_user, conversation_id)
+    return ConversationResponse.model_validate(conversation)
+
+
+@conversations_router.patch("/{conversation_id}", response_model=ConversationResponse)
+def update_conversation(
+    conversation_id: uuid.UUID,
+    payload: ConversationUpdate,
+    current_user: User = Depends(get_current_user),
+    conversation_service: ConversationService = Depends(get_conversation_service),
+) -> ConversationResponse:
+    conversation = conversation_service.update_conversation(
+        current_user,
+        conversation_id,
+        title=payload.title,
+    )
     return ConversationResponse.model_validate(conversation)
 
 

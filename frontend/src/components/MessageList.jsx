@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { listMessages } from '@/api/messages'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
@@ -8,6 +10,84 @@ function getErrorMessage(error) {
   const detail = error?.response?.data?.detail
   if (typeof detail === 'string') return detail
   return error?.message || 'Something went wrong'
+}
+
+const markdownComponents = {
+  h1: ({ children }) => (
+    <h1 className="mb-2 mt-3 text-base font-semibold first:mt-0">{children}</h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mb-2 mt-3 text-sm font-semibold first:mt-0">{children}</h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mb-1.5 mt-2.5 text-sm font-semibold first:mt-0">{children}</h3>
+  ),
+  h4: ({ children }) => (
+    <h4 className="mb-1.5 mt-2 text-sm font-medium first:mt-0">{children}</h4>
+  ),
+  p: ({ children }) => <p className="mb-2 last:mb-0 whitespace-pre-wrap">{children}</p>,
+  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  em: ({ children }) => <em className="italic">{children}</em>,
+  ul: ({ children }) => (
+    <ul className="mb-2 list-disc space-y-1 pl-5 last:mb-0">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline underline-offset-2"
+    >
+      {children}
+    </a>
+  ),
+  code: ({ className, children }) => {
+    const isBlock = Boolean(className)
+    if (isBlock) {
+      return (
+        <code className="block overflow-x-auto rounded-md bg-black/10 px-3 py-2 font-mono text-xs">
+          {children}
+        </code>
+      )
+    }
+    return (
+      <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.85em]">
+        {children}
+      </code>
+    )
+  },
+  pre: ({ children }) => <pre className="mb-2 overflow-x-auto last:mb-0">{children}</pre>,
+  blockquote: ({ children }) => (
+    <blockquote className="mb-2 border-l-2 border-current/30 pl-3 opacity-90 last:mb-0">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-3 border-[var(--color-border)]" />,
+  table: ({ children }) => (
+    <div className="mb-2 overflow-x-auto last:mb-0">
+      <table className="w-full border-collapse text-left text-xs">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border border-current/20 px-2 py-1 font-semibold">{children}</th>
+  ),
+  td: ({ children }) => (
+    <td className="border border-current/20 px-2 py-1">{children}</td>
+  ),
+}
+
+function MessageContent({ content }) {
+  return (
+    <div className="break-words [&_:first-child]:mt-0">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  )
 }
 
 function MessageBubble({ message }) {
@@ -28,7 +108,7 @@ function MessageBubble({ message }) {
         <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wide opacity-70">
           {isUser ? 'You' : 'Assistant'}
         </p>
-        <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        <MessageContent content={message.content} />
       </div>
     </div>
   )
