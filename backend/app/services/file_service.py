@@ -119,15 +119,18 @@ class FileService:
         cleaned_name, content = self._validate_upload(filename, content)
         self.rate_limiter.check_upload(user.id)
         self.projects.get_project(user, project_id)
+        user_id = user.id
         logger.info(
             "Project file upload started",
             extra={
                 "action": "project_file_upload",
-                "user_id": str(user.id),
+                "user_id": str(user_id),
                 "project_id": str(project_id),
                 "size_bytes": len(content),
             },
         )
+        # Ownership is verified; release the read transaction before provider I/O.
+        self.db.rollback()
 
         uploaded = self.files_client.upload(
             content=content,
@@ -144,7 +147,7 @@ class FileService:
         )
         self._commit(
             action="project_file_upload",
-            user_id=user.id,
+            user_id=user_id,
             project_id=project_id,
             file_id=row.id,
             provider_file_id=uploaded.id,
@@ -155,7 +158,7 @@ class FileService:
             "Project file upload completed",
             extra={
                 "action": "project_file_upload",
-                "user_id": str(user.id),
+                "user_id": str(user_id),
                 "project_id": str(project_id),
                 "file_id": str(row.id),
                 "provider_file_id": uploaded.id,
@@ -176,15 +179,18 @@ class FileService:
         cleaned_name, content = self._validate_upload(filename, content)
         self.rate_limiter.check_upload(user.id)
         self.conversations.get_conversation(user, conversation_id)
+        user_id = user.id
         logger.info(
             "Conversation file upload started",
             extra={
                 "action": "conversation_file_upload",
-                "user_id": str(user.id),
+                "user_id": str(user_id),
                 "conversation_id": str(conversation_id),
                 "size_bytes": len(content),
             },
         )
+        # Ownership is verified; release the read transaction before provider I/O.
+        self.db.rollback()
 
         uploaded = self.files_client.upload(
             content=content,
@@ -201,7 +207,7 @@ class FileService:
         )
         self._commit(
             action="conversation_file_upload",
-            user_id=user.id,
+            user_id=user_id,
             conversation_id=conversation_id,
             file_id=row.id,
             provider_file_id=uploaded.id,
@@ -212,7 +218,7 @@ class FileService:
             "Conversation file upload completed",
             extra={
                 "action": "conversation_file_upload",
-                "user_id": str(user.id),
+                "user_id": str(user_id),
                 "conversation_id": str(conversation_id),
                 "file_id": str(row.id),
                 "provider_file_id": uploaded.id,
@@ -232,14 +238,17 @@ class FileService:
         if row is None or row.project_id != project_id:
             raise NotFoundError("File not found")
 
-        self._best_effort_provider_delete(row.provider_file_id)
+        provider_file_id = row.provider_file_id
+        row_id = row.id
+        self.db.rollback()
+        self._best_effort_provider_delete(provider_file_id)
         self.files.delete(row)
         self._commit(
             action="project_file_delete",
             user_id=user.id,
             project_id=project_id,
-            file_id=row.id,
-            provider_file_id=row.provider_file_id,
+            file_id=row_id,
+            provider_file_id=provider_file_id,
         )
         self.cache.invalidate_project_files(project_id)
         logger.info(
@@ -248,8 +257,8 @@ class FileService:
                 "action": "project_file_delete",
                 "user_id": str(user.id),
                 "project_id": str(project_id),
-                "file_id": str(row.id),
-                "provider_file_id": row.provider_file_id,
+                "file_id": str(row_id),
+                "provider_file_id": provider_file_id,
             },
         )
 
@@ -264,14 +273,17 @@ class FileService:
         if row is None or row.conversation_id != conversation_id:
             raise NotFoundError("File not found")
 
-        self._best_effort_provider_delete(row.provider_file_id)
+        provider_file_id = row.provider_file_id
+        row_id = row.id
+        self.db.rollback()
+        self._best_effort_provider_delete(provider_file_id)
         self.files.delete_conversation_file(row)
         self._commit(
             action="conversation_file_delete",
             user_id=user.id,
             conversation_id=conversation_id,
-            file_id=row.id,
-            provider_file_id=row.provider_file_id,
+            file_id=row_id,
+            provider_file_id=provider_file_id,
         )
         self.cache.invalidate_conversation_files(conversation_id)
         logger.info(
@@ -280,8 +292,8 @@ class FileService:
                 "action": "conversation_file_delete",
                 "user_id": str(user.id),
                 "conversation_id": str(conversation_id),
-                "file_id": str(row.id),
-                "provider_file_id": row.provider_file_id,
+                "file_id": str(row_id),
+                "provider_file_id": provider_file_id,
             },
         )
 

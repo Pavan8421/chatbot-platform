@@ -97,6 +97,7 @@ class TestUploadProjectFile:
         file_service.files_client.upload.assert_called_once()
         file_service.cache.invalidate_project_files.assert_called_once_with(project_id)
         db.commit.assert_called_once()
+        db.rollback.assert_called_once()
 
     def test_upload_rejects_empty_content(self, file_service):
         user = _make_user()
@@ -134,6 +135,7 @@ class TestDeleteProjectFile:
         file_service.files.delete.assert_called_once_with(row)
         file_service.cache.invalidate_project_files.assert_called_once_with(project_id)
         db.commit.assert_called_once()
+        db.rollback.assert_called_once()
 
     def test_delete_continues_if_provider_fails(self, file_service, db):
         user = _make_user()
@@ -198,6 +200,7 @@ class TestUploadConversationFile:
             conversation_id,
         )
         db.commit.assert_called_once()
+        db.rollback.assert_called_once()
 
     def test_upload_rejects_empty_content(self, file_service):
         user = _make_user()
@@ -226,6 +229,7 @@ class TestDeleteConversationFile:
             conversation_id,
         )
         db.commit.assert_called_once()
+        db.rollback.assert_called_once()
 
     def test_delete_continues_if_provider_fails(self, file_service, db):
         user = _make_user()

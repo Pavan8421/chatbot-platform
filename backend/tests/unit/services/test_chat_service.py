@@ -114,6 +114,7 @@ class TestChatService:
         assert llm_kwargs["messages"][0].content == "Hello"
         assert llm_kwargs.get("file_ids") in (None, [])
         assert db.commit.call_count == 2
+        db.rollback.assert_called_once()
         assert chat_service.messages.create.call_count == 2
 
     def test_chat_passes_project_file_ids_to_llm(self, chat_service):
@@ -370,4 +371,5 @@ class TestChatService:
             chat_service.chat(user, conversation.id, content="Hello")
 
         assert db.commit.call_count == 1
+        db.rollback.assert_called_once()
         assert chat_service.messages.create.call_count == 1

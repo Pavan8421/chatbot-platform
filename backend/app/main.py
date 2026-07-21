@@ -1,17 +1,17 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.core.exceptions import AppError
+from app.core.error_handlers import register_error_handlers
 from app.core.logging import configure_logging
 from app.db.base import Base
 from app.db.session import engine
+from app.middleware.error_boundary import ErrorBoundaryMiddleware
 from app.middleware.request_id import RequestIdMiddleware
 
 # Import models so metadata is registered before create_all.
@@ -72,6 +72,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(ErrorBoundaryMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -81,13 +82,7 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
     app.add_middleware(RequestIdMiddleware)
-
-    @app.exception_handler(AppError)
-    async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={"detail": exc.message, "code": exc.code},
-        )
+    register_error_handlers(app)
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 

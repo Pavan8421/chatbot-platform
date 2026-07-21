@@ -1,8 +1,24 @@
 import axios from 'axios'
 import { useAuthStore } from '@/store/authStore'
 
+function positiveTimeout(value, fallback) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+export const API_TIMEOUT_MS = positiveTimeout(import.meta.env.VITE_API_TIMEOUT_MS, 15000)
+export const LONG_API_TIMEOUT_MS = positiveTimeout(
+  import.meta.env.VITE_LONG_API_TIMEOUT_MS,
+  75000,
+)
+export const UPLOAD_API_TIMEOUT_MS = positiveTimeout(
+  import.meta.env.VITE_UPLOAD_API_TIMEOUT_MS,
+  180000,
+)
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+  timeout: API_TIMEOUT_MS,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

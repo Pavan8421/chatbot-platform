@@ -21,11 +21,17 @@ class OpenAIResponsesProvider(LLMProvider):
         *,
         api_key: str | None = None,
         base_url: str | None = None,
+        connect_timeout_seconds: float | None = None,
         timeout_seconds: float | None = None,
     ):
         settings = get_settings()
         self.api_key = api_key if api_key is not None else settings.openai_api_key
         self.base_url = (base_url or settings.openai_base_url).rstrip("/")
+        self.connect_timeout_seconds = (
+            connect_timeout_seconds
+            if connect_timeout_seconds is not None
+            else settings.openai_connect_timeout_seconds
+        )
         self.timeout_seconds = (
             timeout_seconds
             if timeout_seconds is not None
@@ -87,7 +93,11 @@ class OpenAIResponsesProvider(LLMProvider):
             },
         )
         try:
-            with httpx.Client(timeout=self.timeout_seconds) as client:
+            timeout = httpx.Timeout(
+                self.timeout_seconds,
+                connect=self.connect_timeout_seconds,
+            )
+            with httpx.Client(timeout=timeout) as client:
                 response = client.post(
                     f"{self.base_url}/responses",
                     headers={

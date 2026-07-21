@@ -77,20 +77,5 @@ class RequestIdMiddleware:
                     "client_ip": client_ip,
                 },
             )
-        except Exception:
-            duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
-            logger.exception(
-                "%s %s failed after %.2fms",
-                scope["method"],
-                scope["path"],
-                duration_ms,
-                extra={
-                    "method": scope["method"],
-                    "path": scope["path"],
-                    "status_code": 500,
-                    "duration_ms": duration_ms,
-                },
-            )
-            raise
         finally:
             reset_request_id(token)

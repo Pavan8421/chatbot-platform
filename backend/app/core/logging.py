@@ -30,6 +30,8 @@ STRUCTURED_FIELDS = (
     "cache_status",
     "rate_limit",
     "rate_count",
+    "error_type",
+    "error_trace",
 )
 
 

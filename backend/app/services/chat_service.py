@@ -79,29 +79,32 @@ class ChatService:
         )
         self.rate_limiter.check_chat(user.id)
         conversation = self.conversations.get_conversation(user, conversation_id)
+        user_id = user.id
+        conversation_db_id = conversation.id
+        project_id = conversation.project_id
 
         user_message = self.messages.create(
-            conversation_id=conversation.id,
+            conversation_id=conversation_db_id,
             role="user",
             content=text,
         )
         attached_files = self.file_service.attach_files_to_message(
             user,
-            conversation.id,
+            conversation_db_id,
             file_ids or [],
             user_message.id,
         )
         self._commit(
             stage="user_message",
-            user_id=user.id,
-            conversation_id=conversation.id,
+            user_id=user_id,
+            conversation_id=conversation_db_id,
             message_id=user_message.id,
         )
         self.db.refresh(user_message)
 
-        prompt = self._load_prompt(conversation.project_id)
+        prompt = self._load_prompt(project_id)
         history = self.messages.list_recent(
-            conversation.id,
+            conversation_db_id,
             limit=get_settings().chat_history_limit,
         )
         llm_messages = [
@@ -110,10 +113,10 @@ class ChatService:
             if row.role in ("user", "assistant")
         ]
         project_file_ids = self.file_service.list_provider_file_ids(
-            conversation.project_id,
+            project_id,
         )
         conversation_file_ids = self.file_service.list_conversation_provider_file_ids(
-            conversation.id,
+            conversation_db_id,
         )
         # Project files first, then conversation-scoped; preserve order, skip dupes.
         merged_file_ids: list[str] = []
@@ -124,6 +127,8 @@ class ChatService:
                 merged_file_ids.append(file_id)
 
         selected_model = model_override or prompt["model"]
+        # End the read-only transaction before waiting on external provider I/O.
+        self.db.rollback()
         try:
             result = self.llm.generate(
                 messages=llm_messages,
@@ -138,8 +143,8 @@ class ChatService:
                 extra={
                     "action": "chat",
                     "stage": "provider_generation",
-                    "user_id": str(user.id),
-                    "conversation_id": str(conversation.id),
+                    "user_id": str(user_id),
+                    "conversation_id": str(conversation_db_id),
                     "model": selected_model,
                 },
             )
@@ -150,23 +155,23 @@ class ChatService:
                 extra={
                     "action": "chat",
                     "stage": "provider_generation",
-                    "user_id": str(user.id),
-                    "conversation_id": str(conversation.id),
+                    "user_id": str(user_id),
+                    "conversation_id": str(conversation_db_id),
                     "model": selected_model,
                 },
             )
             raise
 
         assistant_message = self.messages.create(
-            conversation_id=conversation.id,
+            conversation_id=conversation_db_id,
             role="assistant",
             content=result.content,
             token_usage=result.token_usage,
         )
         self._commit(
             stage="assistant_message",
-            user_id=user.id,
-            conversation_id=conversation.id,
+            user_id=user_id,
+            conversation_id=conversation_db_id,
             message_id=assistant_message.id,
         )
         self.db.refresh(assistant_message)
@@ -176,9 +181,9 @@ class ChatService:
             "Chat operation completed",
             extra={
                 "action": "chat",
-                "user_id": str(user.id),
-                "project_id": str(conversation.project_id),
-                "conversation_id": str(conversation.id),
+                "user_id": str(user_id),
+                "project_id": str(project_id),
+                "conversation_id": str(conversation_db_id),
                 "message_id": str(assistant_message.id),
                 "model": selected_model,
                 "token_usage": result.token_usage,
