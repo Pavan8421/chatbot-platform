@@ -1,4 +1,4 @@
-# Chatbot Platform - System Design
+# Chatbot Platform — System Design
 
 ## Overview
 
@@ -13,26 +13,40 @@ A SaaS-style chatbot platform where:
   - Conversation-specific Files
   - Messages (cursor-paginated)
 
-This design supports persistent project knowledge and temporary
-conversation context.
+This design supports reusable project knowledge, conversation-specific
+context, persistent chat history, and strict ownership boundaries between
+users.
+
+**Production application:** [https://chat-platform.up.railway.app](https://chat-platform.up.railway.app)
+
+### Design goals
+
+- Keep HTTP, business, persistence, and provider concerns separated.
+- Treat PostgreSQL as the source of truth and Redis as an optional hot-path
+  dependency.
+- Keep API instances stateless so they can scale horizontally.
+- Protect credentials, tokens, user data, and provider costs.
+- Degrade safely when Redis or OpenAI is unavailable.
 
 ------------------------------------------------------------------------
 
 ## Tech Stack
 
-| Layer            | Technology                          |
-| ---------------- | ----------------------------------- |
-| Frontend         | React + Vite                        |
-| UI               | Tailwind CSS + shadcn/ui            |
-| Routing          | React Router                        |
-| State            | Zustand                             |
-| API              | Axios + React Query                 |
-| Backend          | FastAPI                             |
-| Database         | PostgreSQL                          |
-| Cache / Limits   | Redis                               |
-| ORM              | SQLAlchemy                          |
-| Authentication   | JWT (access + refresh) + bcrypt     |
-| LLM              | OpenAI Responses API                |
+| Layer          | Technology                                      |
+| -------------- | ----------------------------------------------- |
+| Frontend       | React 19 + Vite                                 |
+| UI             | Tailwind CSS + shadcn/ui                        |
+| Routing        | React Router                                    |
+| Client state   | Zustand                                         |
+| Server state   | React Query                                     |
+| HTTP client    | Axios                                           |
+| Backend        | FastAPI + Uvicorn                               |
+| Validation     | Pydantic                                        |
+| Database / ORM | PostgreSQL + SQLAlchemy                         |
+| Cache / limits | Redis                                           |
+| Authentication | JWT access/refresh tokens + bcrypt              |
+| AI provider    | OpenAI Responses API and OpenAI Files API       |
+| Hosting        | Railway frontend, API, PostgreSQL, and Redis     |
 
 ------------------------------------------------------------------------
 
@@ -44,12 +58,15 @@ React
 Axios / React Query
    |
 FastAPI Backend
-   |-----------|-------------|
-PostgreSQL   Redis    OpenAI Responses API
+   |-----------|-------------------|
+PostgreSQL   Redis         OpenAI Responses + Files
              (cache,
-              rate limits,
-              refresh revoke)
+              rate limits)
 ```
+
+### Backend architecture diagram
+
+![Backend architecture diagram](images/system_architecture.png)
 
 ## Frontend Structure
 
@@ -83,7 +100,8 @@ backend/app
 │       ├── conversations.py
 │       ├── messages.py
 │       ├── conversation_files.py
-│       └── chat.py
+│       ├── chat.py
+│       └── health.py
 ├── models/                          # SQLAlchemy ORM
 │   ├── user.py
 │   ├── refresh_token.py
@@ -100,7 +118,8 @@ backend/app
 │   ├── file.py
 │   ├── conversation.py
 │   ├── message.py
-│   └── chat.py
+│   ├── chat.py
+│   └── error.py
 ├── repositories/                    # DB access only (queries, no business rules)
 │   ├── user_repository.py
 │   ├── refresh_token_repository.py
@@ -121,17 +140,24 @@ backend/app
 │   ├── rate_limit_service.py
 │   └── llm/
 │       ├── base.py                  # provider abstraction
-│       └── openai_responses.py
-├── core/                            # config & security helpers
+│       ├── openai_responses.py
+│       ├── openai_files.py
+│       └── retry.py
+├── core/                            # config, security, logging, errors
 │   ├── config.py
 │   ├── security.py                  # password hash, JWT create/decode
-│   └── exceptions.py
+│   ├── exceptions.py
+│   ├── error_handlers.py
+│   ├── logging.py
+│   ├── request_context.py
+│   └── client_ip.py
 ├── db/
 │   ├── base.py
 │   ├── session.py
 │   └── redis.py
 ├── middleware/
-│   └── rate_limit.py                # HTTP rate limiting; counters via Redis / rate_limit_service
+│   ├── request_id.py
+│   └── error_boundary.py
 └── main.py
 ```
 
@@ -154,37 +180,47 @@ Endpoint → Service → Repository → PostgreSQL
 
 Also at repo root (outside `app/`): Docker Compose for Postgres + Redis.
 
-**Schema management:** no Alembic. Tables are created with SQLAlchemy `Base.metadata.create_all()` on API startup. Schema changes = update models (+ schemas) and either alter Postgres manually or reset the DB volume for local/dev.
-
 ### Testing
 
-MVP scope: **unit tests only** (faster to implement; mock repos, Redis, and OpenAI at the service boundary). Integration/API tests are deferred.
+The automated suite focuses on unit and lightweight API behavior tests. Repositories,
+Redis, OpenAI, and HTTP clients are mocked at their boundaries.
 
 ``` text
-backend/tests/
-├── unit/
-│   └── services/
-│       ├── test_auth_service.py
-│       ├── test_message_service.py      # cursor encode/decode, pagination
-│       ├── test_rate_limit_service.py
-│       └── test_chat_service.py         # OpenAI + repos mocked
-└── conftest.py                          # shared fixtures / mocks
+backend/tests/unit/
+├── services/
+│   ├── test_auth_service.py
+│   ├── test_chat_service.py
+│   ├── test_file_service.py
+│   ├── test_message_service.py
+│   ├── test_openai_retries.py
+│   └── test_rate_limit_service.py
+├── test_auth_rate_limiting.py
+├── test_client_ip.py
+├── test_error_handlers.py
+├── test_logging_and_request_id.py
+└── test_timeouts.py
 ```
 
-| Kind | Tooling | Focus |
-| ---- | ------- | ----- |
-| Unit | pytest  | Services: auth, cursor, rate limit, chat orchestration |
+| Kind                | Tooling              | Focus                                      |
+| ------------------- | -------------------- | ------------------------------------------ |
+| Backend unit/API    | pytest + TestClient  | Services, middleware, errors, retries      |
+| Frontend validation | Oxlint + Vite build  | Static analysis and production compilation |
 
 Priority coverage:
 
 1. Auth service — register/login helpers, refresh rotation, logout revoke logic
 2. Message service — cursor encode/decode, pagination shaping
 3. Chat service — orchestration with mocked LLM + repositories
-4. Rate limit service — over-limit decision
+4. Rate limiting — atomic counters, privacy-safe keys, and retry timing
+5. Cross-cutting behavior — request IDs, safe errors, and dependency timeouts
 
 LLM and Redis collaborators are mocked in unit tests. Route wiring and ownership can be smoke-checked manually until integration tests are added.
 
 ## Entity Relationship
+
+### ER diagram
+
+![Entity relationship diagram](images/er_diagram.png)
 
 ``` text
 User
@@ -214,7 +250,6 @@ id, user_id, token_hash, expires_at, revoked_at, created_at
 
 - Refresh tokens are stored hashed (never plaintext).
 - On logout or rotation, the previous token is revoked.
-- Optional fast-path revoke list also kept in Redis.
 
 ### projects
 
@@ -233,7 +268,7 @@ id, project_id, system_prompt, model, temperature
 ### project_files
 
 ``` sql
-id, project_id, provider_file_id, filename, mime_type, size
+id, project_id, provider_file_id, filename, mime_type, size, created_at
 ```
 
 ### conversations
@@ -245,8 +280,14 @@ id, project_id, title, created_at, updated_at
 ### conversation_files
 
 ``` sql
-id, conversation_id, provider_file_id, filename, mime_type, size
+id, conversation_id, message_id, provider_file_id, filename, mime_type, size,
+created_at
 ```
+
+- `message_id` is nullable. It associates an uploaded conversation file with
+  the user message that used it.
+- Deleting a message sets `message_id` to `NULL`; deleting the conversation
+  cascades to its files.
 
 ### messages
 
@@ -270,8 +311,13 @@ id, conversation_id, role, content, token_usage, created_at
 1. `POST /auth/register` or `POST /auth/login` → returns access token + sets/returns refresh token.
 2. API calls send `Authorization: Bearer <access_token>`.
 3. On `401` (expired access), client calls `POST /auth/refresh` with refresh token.
-4. Server validates refresh token (DB + optional Redis revoke check), rotates it, returns new access (+ new refresh).
-5. `POST /auth/logout` revokes the refresh token (DB + Redis).
+4. Server validates the hashed refresh-token record in PostgreSQL, revokes the
+   old record, rotates the token, and returns a new pair.
+5. `POST /auth/logout` revokes the refresh-token record and clears the cookie.
+
+Refresh tokens are never stored as plaintext in PostgreSQL. The browser cookie
+is HTTP-only, scoped to `/api/v1/auth`, uses `SameSite=Lax`, and is marked
+`Secure` outside development.
 
 ------------------------------------------------------------------------
 
@@ -279,12 +325,11 @@ id, conversation_id, role, content, token_usage, created_at
 
 Redis is used for hot-path concerns, not as the source of truth for domain data.
 
-| Use                    | Key idea                                      |
-| ---------------------- | --------------------------------------------- |
-| Rate limiting          | Sliding window / token bucket counters        |
-| Refresh token revoke   | Fast lookup of revoked/rotated token IDs      |
-| Hot read cache         | Project + prompt by `project_id`              |
-| File metadata cache    | Project / conversation file lists (short TTL) |
+| Use                 | Key idea                                      |
+| ------------------- | --------------------------------------------- |
+| Rate limiting       | Atomic fixed-window counters                  |
+| Prompt cache        | Prompt by `project_id` with a five-minute TTL |
+| File metadata cache | Project/conversation file lists, 60-second TTL |
 
 **Not cached:** full message history (Postgres is source of truth), LLM chat responses (user-specific, high stale risk).
 
@@ -294,7 +339,7 @@ Cache invalidation on project/prompt/file writes.
 
 ## Rate Limiting
 
-Applied via FastAPI middleware / dependencies, backed by Redis.
+Applied explicitly at endpoint/service boundaries and backed by Redis.
 
 | Scope                         | Limit focus        | Why                          |
 | ----------------------------- | ------------------ | ---------------------------- |
@@ -304,7 +349,15 @@ Applied via FastAPI middleware / dependencies, backed by Redis.
 | `POST .../chat`               | Per user           | LLM cost + fairness          |
 | File upload endpoints         | Per user           | Bandwidth / provider quotas  |
 
-Exceeded limits return `429 Too Many Requests` with a clear error body.
+The implementation uses an atomic Redis Lua script that increments the counter,
+sets or repairs its TTL, and returns the current count and remaining window.
+Authentication keys contain an HMAC-SHA256 digest of the client IP rather than
+the raw address. Trusted-proxy CIDRs determine when `X-Forwarded-For` may be
+used.
+
+Redis errors fail open so a cache outage does not take down authentication or
+chat. Exceeded limits return `429 Too Many Requests` with the standard error
+body and a `Retry-After` header.
 
 ------------------------------------------------------------------------
 
@@ -442,15 +495,108 @@ Return Response
 
 ------------------------------------------------------------------------
 
+## API Error Contract
+
+Application, validation, framework, provider, and unexpected errors use one
+client-facing shape:
+
+``` json
+{
+  "detail": "Request validation failed",
+  "code": "validation_error",
+  "request_id": "0feef5ad-4e97-4769-8ce6-c13f2922c1b5",
+  "errors": [
+    {
+      "field": "email",
+      "message": "Invalid value",
+      "type": "value_error"
+    }
+  ]
+}
+```
+
+The `errors` array is included only for field-level validation failures.
+Validation messages are mapped to safe generic text so submitted credentials
+or provider details cannot be reflected accidentally. Provider failures are
+reported as a generic temporary-unavailability message. Unhandled exceptions
+are logged with a sanitized traceback and returned as a generic `500`.
+
+Relevant response headers:
+
+- `X-Request-ID` on every HTTP response
+- `WWW-Authenticate: Bearer` on authentication failures
+- `Retry-After` on rate-limit responses
+
+## Observability
+
+`RequestIdMiddleware` accepts a valid caller-provided `X-Request-ID` or
+generates a UUID. The ID is stored in an asynchronous `ContextVar`, added to
+every response, and injected into logs throughout the request.
+
+Logging supports readable console output locally and JSON output in
+production. Structured fields include HTTP method/path/status/duration and
+domain context such as user, project, conversation, file, cache, rate-limit,
+provider, model, token usage, and retry metadata. Passwords, tokens, API keys,
+raw prompts, message contents, and raw auth IP addresses are intentionally not
+logged.
+
+## Timeouts and Provider Retries
+
+- PostgreSQL has configurable connection, pool-acquisition, and statement
+  timeouts.
+- Redis has configurable connection and socket-operation timeouts.
+- OpenAI calls have separate connection and operation timeouts.
+- Browser requests use separate normal, chat, and upload timeout budgets.
+- Database transactions are rolled back before long OpenAI calls, releasing
+  checked-out connections while external I/O is in progress.
+
+Only OpenAI **Responses** requests are retried. File upload/delete operations
+are not retried because their side effects can be ambiguous.
+
+Responses retries cover connection failures and transient `408`, `409`, `429`,
+and `5xx` responses, while respecting OpenAI's `x-should-retry` directive and
+`Retry-After` header. Attempts reuse one idempotency key and payload. Backoff
+uses exponential caps with equal jitter, defaults to two retries, and is
+contained by a cancellable 65-second total deadline. Ambiguous read timeouts
+are not retried.
+
+## Production Deployment
+
+``` text
+Public Internet
+      |
+      v
+Railway
+  |-- Vite static frontend (Caddy)
+  |-- FastAPI/Uvicorn web service
+  |     |-- private PostgreSQL connection
+  |     |-- private Redis connection
+  |     `-- HTTPS to OpenAI
+  |-- Managed PostgreSQL
+  `-- Managed Redis
+```
+
+Railway provides TLS and public service domains. Runtime secrets and connection
+URLs are stored as platform environment variables. The backend allows only the
+configured frontend origin, and production cookies are marked `Secure`.
+
+The health endpoint checks both PostgreSQL and Redis and returns `503` when
+either required dependency is unavailable.
+
+------------------------------------------------------------------------
+
 ## Security
 
-- Access + refresh JWT with rotation and logout revoke
-- bcrypt password hashing
-- Ownership validation on every project / conversation / file / message route
-- Pydantic request validation
-- SQLAlchemy ORM (parameterized queries)
-- Redis-backed rate limiting on auth, chat, and uploads
-- Refresh tokens stored hashed in Postgres
+- Short-lived JWT access tokens and rotating refresh tokens
+- HTTP-only, secure production refresh cookie
+- bcrypt password hashing and hashed refresh-token persistence
+- Ownership validation on every project/conversation/file/message operation
+- Pydantic request validation and sanitized error responses
+- SQLAlchemy ORM parameterization
+- Redis-backed rate limiting on authentication, chat, and uploads
+- HMAC-obscured IP rate-limit keys and trusted-proxy validation
+- Explicit credentialed CORS origin allowlist
+- Request correlation without logging secrets or user message content
 
 ## Scalability & Performance
 
@@ -460,13 +606,18 @@ Return Response
 - Bounded history window for LLM calls
 - Service layer + LLM provider abstraction
 - React Query client caching
-- Docker-ready (API, Postgres, Redis)
+- Database connections released before long provider calls
+- Independently deployable frontend, API, PostgreSQL, and Redis services
 
 ## Reliability
 
-- Map provider / validation / not-found / ownership errors to clear HTTP statuses
-- Timeouts and retries (with backoff) on OpenAI calls where safe
-- Graceful `429` / `503` responses under load or provider failure
+- Standard error contract for application, validation, HTTP, and unexpected
+  failures
+- Configurable database, Redis, OpenAI, and frontend timeouts
+- Bounded, idempotent retries only where side effects are safe
+- Redis cache and rate-limiter failures degrade safely
+- Request IDs connect API responses to structured production logs
+- Graceful `429`, `500`, and `503` responses
 
 ## Future Improvements
 
@@ -476,3 +627,5 @@ Return Response
 - Background file processing
 - Integration / API tests (auth routes, ownership, cursor pagination, `429`)
 - CI/CD (run pytest in pipeline)
+- Alembic database migrations
+- Metrics, tracing, dashboards, and alerting
