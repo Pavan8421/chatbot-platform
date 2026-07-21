@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_connect_timeout_seconds: float = Field(default=5.0, gt=0)
     openai_timeout_seconds: float = Field(default=60.0, gt=0)
+    openai_max_retries: int = Field(default=2, ge=0)
+    openai_retry_base_delay_seconds: float = Field(default=0.5, gt=0)
+    openai_retry_max_delay_seconds: float = Field(default=5.0, gt=0)
+    openai_retry_total_timeout_seconds: float = Field(default=65.0, gt=0)
 
     chat_history_limit: int = 20
     chat_rate_limit: int = Field(default=30, ge=0)

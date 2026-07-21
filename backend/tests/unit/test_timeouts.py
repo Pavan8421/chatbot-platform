@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 from app.core.config import Settings
 from app.db import redis as redis_module
@@ -53,11 +53,12 @@ def test_openai_client_uses_separate_connect_and_operation_timeouts(
         "usage": {"total_tokens": 3},
     }
     http_client = MagicMock()
-    http_client.post.return_value = response
+    http_client.post = AsyncMock(return_value=response)
     context_manager = MagicMock()
-    context_manager.__enter__.return_value = http_client
+    context_manager.__aenter__ = AsyncMock(return_value=http_client)
+    context_manager.__aexit__ = AsyncMock(return_value=None)
     client_factory = MagicMock(return_value=context_manager)
-    monkeypatch.setattr(openai_responses.httpx, "Client", client_factory)
+    monkeypatch.setattr(openai_responses.httpx, "AsyncClient", client_factory)
     provider = openai_responses.OpenAIResponsesProvider(
         api_key="test-key",
         connect_timeout_seconds=2,

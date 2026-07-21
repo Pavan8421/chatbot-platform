@@ -32,6 +32,9 @@ STRUCTURED_FIELDS = (
     "rate_count",
     "error_type",
     "error_trace",
+    "retry_attempt",
+    "max_attempts",
+    "retry_delay_ms",
 )
 
 

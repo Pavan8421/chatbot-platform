@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 import logging
+import random
 import time
+import uuid
 
 import httpx
 
 from app.core.config import get_settings
 from app.core.exceptions import ProviderError
 from app.services.llm.base import LLMMessage, LLMProvider, LLMResult
+from app.services.llm.retry import calculate_retry_delay, is_retryable_response
 
 
 logger = logging.getLogger(__name__)
@@ -23,6 +28,13 @@ class OpenAIResponsesProvider(LLMProvider):
         base_url: str | None = None,
         connect_timeout_seconds: float | None = None,
         timeout_seconds: float | None = None,
+        max_retries: int | None = None,
+        retry_base_delay_seconds: float | None = None,
+        retry_max_delay_seconds: float | None = None,
+        retry_total_timeout_seconds: float | None = None,
+        sleep_func: Callable[[float], None] | None = None,
+        random_func: Callable[[], float] | None = None,
+        monotonic_func: Callable[[], float] | None = None,
     ):
         settings = get_settings()
         self.api_key = api_key if api_key is not None else settings.openai_api_key
@@ -37,6 +49,29 @@ class OpenAIResponsesProvider(LLMProvider):
             if timeout_seconds is not None
             else settings.openai_timeout_seconds
         )
+        self.max_retries = (
+            max_retries
+            if max_retries is not None
+            else settings.openai_max_retries
+        )
+        self.retry_base_delay_seconds = (
+            retry_base_delay_seconds
+            if retry_base_delay_seconds is not None
+            else settings.openai_retry_base_delay_seconds
+        )
+        self.retry_max_delay_seconds = (
+            retry_max_delay_seconds
+            if retry_max_delay_seconds is not None
+            else settings.openai_retry_max_delay_seconds
+        )
+        self.retry_total_timeout_seconds = (
+            retry_total_timeout_seconds
+            if retry_total_timeout_seconds is not None
+            else settings.openai_retry_total_timeout_seconds
+        )
+        self.sleep_func = sleep_func
+        self.random_func = random_func or random.random
+        self.monotonic_func = monotonic_func or time.monotonic
 
     def generate(
         self,
@@ -90,52 +125,14 @@ class OpenAIResponsesProvider(LLMProvider):
                 "model": model,
                 "message_count": len(messages),
                 "file_count": len(file_ids or []),
+                "max_attempts": self.max_retries + 1,
             },
         )
-        try:
-            timeout = httpx.Timeout(
-                self.timeout_seconds,
-                connect=self.connect_timeout_seconds,
-            )
-            with httpx.Client(timeout=timeout) as client:
-                response = client.post(
-                    f"{self.base_url}/responses",
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                )
-        except httpx.TimeoutException as exc:
-            logger.warning(
-                "OpenAI response request timed out",
-                extra={
-                    "action": "response_generate",
-                    "provider": "openai",
-                    "model": model,
-                    "duration_ms": round(
-                        (time.perf_counter() - started_at) * 1000,
-                        2,
-                    ),
-                },
-                exc_info=True,
-            )
-            raise ProviderError("OpenAI request timed out") from exc
-        except httpx.HTTPError as exc:
-            logger.warning(
-                "OpenAI response transport failed",
-                extra={
-                    "action": "response_generate",
-                    "provider": "openai",
-                    "model": model,
-                    "duration_ms": round(
-                        (time.perf_counter() - started_at) * 1000,
-                        2,
-                    ),
-                },
-                exc_info=True,
-            )
-            raise ProviderError("OpenAI request failed") from exc
+        response = self._post_with_retries(
+            payload=payload,
+            model=model,
+            started_at=started_at,
+        )
 
         if response.status_code == 429:
             logger.warning(
@@ -211,6 +208,228 @@ class OpenAIResponsesProvider(LLMProvider):
             },
         )
         return LLMResult(content=content, token_usage=token_usage)
+
+    def _post_with_retries(
+        self,
+        *,
+        payload: dict,
+        model: str,
+        started_at: float,
+    ) -> httpx.Response:
+        async def run_with_deadline() -> httpx.Response:
+            return await asyncio.wait_for(
+                self._post_with_retries_async(
+                    payload=payload,
+                    model=model,
+                    started_at=started_at,
+                ),
+                timeout=self.retry_total_timeout_seconds,
+            )
+
+        try:
+            return asyncio.run(run_with_deadline())
+        except TimeoutError as exc:
+            self._log_transport_failure(
+                message="OpenAI response retry budget exhausted",
+                model=model,
+                started_at=started_at,
+                attempt_number=self.max_retries + 1,
+                max_attempts=self.max_retries + 1,
+                error_type="RetryBudgetExceeded",
+            )
+            raise ProviderError("OpenAI request timed out") from exc
+
+    async def _post_with_retries_async(
+        self,
+        *,
+        payload: dict,
+        model: str,
+        started_at: float,
+    ) -> httpx.Response:
+        timeout = httpx.Timeout(
+            self.timeout_seconds,
+            connect=self.connect_timeout_seconds,
+        )
+        max_attempts = self.max_retries + 1
+        deadline = self.monotonic_func() + self.retry_total_timeout_seconds
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Idempotency-Key": str(uuid.uuid4()),
+        }
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            for attempt_index in range(max_attempts):
+                attempt_number = attempt_index + 1
+                remaining = deadline - self.monotonic_func()
+                if remaining <= 0:
+                    self._log_transport_failure(
+                        message="OpenAI response retry budget exhausted",
+                        model=model,
+                        started_at=started_at,
+                        attempt_number=attempt_number,
+                        max_attempts=max_attempts,
+                        error_type="RetryBudgetExceeded",
+                    )
+                    raise ProviderError("OpenAI request timed out")
+                attempt_timeout = self._attempt_timeout(remaining)
+                try:
+                    response = await client.post(
+                        f"{self.base_url}/responses",
+                        headers=headers,
+                        json=payload,
+                        timeout=attempt_timeout,
+                    )
+                except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                    if (
+                        attempt_number < max_attempts
+                        and await self._wait_before_retry(
+                            retry_index=attempt_index,
+                            attempt_number=attempt_number,
+                            max_attempts=max_attempts,
+                            model=model,
+                            deadline=deadline,
+                            error_type=type(exc).__name__,
+                        )
+                    ):
+                        continue
+                    self._log_transport_failure(
+                        message="OpenAI response connection failed",
+                        model=model,
+                        started_at=started_at,
+                        attempt_number=attempt_number,
+                        max_attempts=max_attempts,
+                        error_type=type(exc).__name__,
+                    )
+                    raise ProviderError("OpenAI request failed") from exc
+                except httpx.TimeoutException as exc:
+                    self._log_transport_failure(
+                        message="OpenAI response request timed out",
+                        model=model,
+                        started_at=started_at,
+                        attempt_number=attempt_number,
+                        max_attempts=max_attempts,
+                        error_type=type(exc).__name__,
+                    )
+                    raise ProviderError("OpenAI request timed out") from exc
+                except httpx.HTTPError as exc:
+                    self._log_transport_failure(
+                        message="OpenAI response transport failed",
+                        model=model,
+                        started_at=started_at,
+                        attempt_number=attempt_number,
+                        max_attempts=max_attempts,
+                        error_type=type(exc).__name__,
+                    )
+                    raise ProviderError("OpenAI request failed") from exc
+
+                if is_retryable_response(response) and attempt_number < max_attempts:
+                    if await self._wait_before_retry(
+                        retry_index=attempt_index,
+                        attempt_number=attempt_number,
+                        max_attempts=max_attempts,
+                        model=model,
+                        deadline=deadline,
+                        response=response,
+                    ):
+                        continue
+                return response
+
+        raise RuntimeError("OpenAI retry loop completed without a response")
+
+    def _attempt_timeout(self, remaining: float) -> httpx.Timeout:
+        budget = min(self.timeout_seconds, remaining)
+        return httpx.Timeout(
+            budget,
+            connect=min(self.connect_timeout_seconds, budget),
+        )
+
+    async def _wait_before_retry(
+        self,
+        *,
+        retry_index: int,
+        attempt_number: int,
+        max_attempts: int,
+        model: str,
+        deadline: float,
+        response: httpx.Response | None = None,
+        error_type: str | None = None,
+    ) -> bool:
+        delay = calculate_retry_delay(
+            retry_index=retry_index,
+            base_delay_seconds=self.retry_base_delay_seconds,
+            max_delay_seconds=self.retry_max_delay_seconds,
+            random_value=self.random_func(),
+            response=response,
+        )
+        remaining = deadline - self.monotonic_func()
+        if delay >= remaining:
+            logger.warning(
+                "OpenAI response retry skipped because budget is insufficient",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "status_code": (
+                        response.status_code
+                        if response is not None
+                        else None
+                    ),
+                    "error_type": error_type,
+                    "retry_attempt": attempt_number + 1,
+                    "max_attempts": max_attempts,
+                    "retry_delay_ms": round(delay * 1000),
+                },
+            )
+            return False
+        logger.warning(
+            "OpenAI response retry scheduled",
+            extra={
+                "action": "response_generate",
+                "provider": "openai",
+                "model": model,
+                "status_code": (
+                    response.status_code
+                    if response is not None
+                    else None
+                ),
+                "error_type": error_type,
+                "retry_attempt": attempt_number + 1,
+                "max_attempts": max_attempts,
+                "retry_delay_ms": round(delay * 1000),
+            },
+        )
+        if self.sleep_func is not None:
+            self.sleep_func(delay)
+        else:
+            await asyncio.sleep(delay)
+        return True
+
+    @staticmethod
+    def _log_transport_failure(
+        *,
+        message: str,
+        model: str,
+        started_at: float,
+        attempt_number: int,
+        max_attempts: int,
+        error_type: str,
+    ) -> None:
+        logger.warning(
+            message,
+            extra={
+                "action": "response_generate",
+                "provider": "openai",
+                "model": model,
+                "duration_ms": round(
+                    (time.perf_counter() - started_at) * 1000,
+                    2,
+                ),
+                "error_type": error_type,
+                "retry_attempt": attempt_number,
+                "max_attempts": max_attempts,
+            },
+        )
 
 
 def _safe_error_detail(response: httpx.Response) -> str:
