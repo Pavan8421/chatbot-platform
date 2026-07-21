@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import logging
+import time
+
 import httpx
 
 from app.core.config import get_settings
 from app.core.exceptions import ProviderError
 from app.services.llm.base import LLMMessage, LLMProvider, LLMResult
+
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAIResponsesProvider(LLMProvider):
@@ -36,6 +42,10 @@ class OpenAIResponsesProvider(LLMProvider):
         file_ids: list[str] | None = None,
     ) -> LLMResult:
         if not self.api_key:
+            logger.error(
+                "OpenAI response request blocked because API key is not configured",
+                extra={"action": "response_generate", "provider": "openai"},
+            )
             raise ProviderError("OpenAI API key is not configured")
 
         input_items: list[dict] = []
@@ -65,6 +75,17 @@ class OpenAIResponsesProvider(LLMProvider):
             "input": input_items,
         }
 
+        started_at = time.perf_counter()
+        logger.info(
+            "OpenAI response request started",
+            extra={
+                "action": "response_generate",
+                "provider": "openai",
+                "model": model,
+                "message_count": len(messages),
+                "file_count": len(file_ids or []),
+            },
+        )
         try:
             with httpx.Client(timeout=self.timeout_seconds) as client:
                 response = client.post(
@@ -76,23 +97,85 @@ class OpenAIResponsesProvider(LLMProvider):
                     json=payload,
                 )
         except httpx.TimeoutException as exc:
+            logger.warning(
+                "OpenAI response request timed out",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "duration_ms": round(
+                        (time.perf_counter() - started_at) * 1000,
+                        2,
+                    ),
+                },
+                exc_info=True,
+            )
             raise ProviderError("OpenAI request timed out") from exc
         except httpx.HTTPError as exc:
+            logger.warning(
+                "OpenAI response transport failed",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "duration_ms": round(
+                        (time.perf_counter() - started_at) * 1000,
+                        2,
+                    ),
+                },
+                exc_info=True,
+            )
             raise ProviderError("OpenAI request failed") from exc
 
         if response.status_code == 429:
+            logger.warning(
+                "OpenAI response request was rate limited",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "status_code": response.status_code,
+                },
+            )
             raise ProviderError("OpenAI rate limited", code="provider_rate_limited")
         if response.status_code >= 400:
+            logger.warning(
+                "OpenAI response request returned an error",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "status_code": response.status_code,
+                },
+            )
             detail = _safe_error_detail(response)
             raise ProviderError(f"OpenAI error: {detail}")
 
         try:
             data = response.json()
         except ValueError as exc:
+            logger.warning(
+                "OpenAI response request returned invalid JSON",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "status_code": response.status_code,
+                },
+            )
             raise ProviderError("OpenAI returned invalid JSON") from exc
 
         content = _extract_output_text(data)
         if not content:
+            logger.warning(
+                "OpenAI response request returned empty output",
+                extra={
+                    "action": "response_generate",
+                    "provider": "openai",
+                    "model": model,
+                    "status_code": response.status_code,
+                },
+            )
             raise ProviderError("OpenAI returned an empty response")
 
         usage = data.get("usage") or {}
@@ -103,6 +186,20 @@ class OpenAIResponsesProvider(LLMProvider):
             if input_tokens or output_tokens:
                 token_usage = int(input_tokens) + int(output_tokens)
 
+        logger.info(
+            "OpenAI response request completed",
+            extra={
+                "action": "response_generate",
+                "provider": "openai",
+                "model": model,
+                "status_code": response.status_code,
+                "token_usage": token_usage,
+                "duration_ms": round(
+                    (time.perf_counter() - started_at) * 1000,
+                    2,
+                ),
+            },
+        )
         return LLMResult(content=content, token_usage=token_usage)
 
 

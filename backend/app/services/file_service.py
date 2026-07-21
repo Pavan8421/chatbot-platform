@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 import redis
@@ -14,6 +15,8 @@ from app.services.conversation_service import ConversationService
 from app.services.llm.openai_files import OpenAIFilesClient
 from app.services.project_service import ProjectService
 from app.services.rate_limit_service import RateLimitService
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 
@@ -116,6 +119,15 @@ class FileService:
         cleaned_name, content = self._validate_upload(filename, content)
         self.rate_limiter.check_upload(user.id)
         self.projects.get_project(user, project_id)
+        logger.info(
+            "Project file upload started",
+            extra={
+                "action": "project_file_upload",
+                "user_id": str(user.id),
+                "project_id": str(project_id),
+                "size_bytes": len(content),
+            },
+        )
 
         uploaded = self.files_client.upload(
             content=content,
@@ -130,9 +142,26 @@ class FileService:
             mime_type=mime_type,
             size=len(content),
         )
-        self.db.commit()
+        self._commit(
+            action="project_file_upload",
+            user_id=user.id,
+            project_id=project_id,
+            file_id=row.id,
+            provider_file_id=uploaded.id,
+        )
         self.db.refresh(row)
         self.cache.invalidate_project_files(project_id)
+        logger.info(
+            "Project file upload completed",
+            extra={
+                "action": "project_file_upload",
+                "user_id": str(user.id),
+                "project_id": str(project_id),
+                "file_id": str(row.id),
+                "provider_file_id": uploaded.id,
+                "size_bytes": len(content),
+            },
+        )
         return row
 
     def upload_conversation_file(
@@ -147,6 +176,15 @@ class FileService:
         cleaned_name, content = self._validate_upload(filename, content)
         self.rate_limiter.check_upload(user.id)
         self.conversations.get_conversation(user, conversation_id)
+        logger.info(
+            "Conversation file upload started",
+            extra={
+                "action": "conversation_file_upload",
+                "user_id": str(user.id),
+                "conversation_id": str(conversation_id),
+                "size_bytes": len(content),
+            },
+        )
 
         uploaded = self.files_client.upload(
             content=content,
@@ -161,9 +199,26 @@ class FileService:
             mime_type=mime_type,
             size=len(content),
         )
-        self.db.commit()
+        self._commit(
+            action="conversation_file_upload",
+            user_id=user.id,
+            conversation_id=conversation_id,
+            file_id=row.id,
+            provider_file_id=uploaded.id,
+        )
         self.db.refresh(row)
         self.cache.invalidate_conversation_files(conversation_id)
+        logger.info(
+            "Conversation file upload completed",
+            extra={
+                "action": "conversation_file_upload",
+                "user_id": str(user.id),
+                "conversation_id": str(conversation_id),
+                "file_id": str(row.id),
+                "provider_file_id": uploaded.id,
+                "size_bytes": len(content),
+            },
+        )
         return row
 
     def delete_project_file(
@@ -179,8 +234,24 @@ class FileService:
 
         self._best_effort_provider_delete(row.provider_file_id)
         self.files.delete(row)
-        self.db.commit()
+        self._commit(
+            action="project_file_delete",
+            user_id=user.id,
+            project_id=project_id,
+            file_id=row.id,
+            provider_file_id=row.provider_file_id,
+        )
         self.cache.invalidate_project_files(project_id)
+        logger.info(
+            "Project file deletion completed",
+            extra={
+                "action": "project_file_delete",
+                "user_id": str(user.id),
+                "project_id": str(project_id),
+                "file_id": str(row.id),
+                "provider_file_id": row.provider_file_id,
+            },
+        )
 
     def delete_conversation_file(
         self,
@@ -195,8 +266,24 @@ class FileService:
 
         self._best_effort_provider_delete(row.provider_file_id)
         self.files.delete_conversation_file(row)
-        self.db.commit()
+        self._commit(
+            action="conversation_file_delete",
+            user_id=user.id,
+            conversation_id=conversation_id,
+            file_id=row.id,
+            provider_file_id=row.provider_file_id,
+        )
         self.cache.invalidate_conversation_files(conversation_id)
+        logger.info(
+            "Conversation file deletion completed",
+            extra={
+                "action": "conversation_file_delete",
+                "user_id": str(user.id),
+                "conversation_id": str(conversation_id),
+                "file_id": str(row.id),
+                "provider_file_id": row.provider_file_id,
+            },
+        )
 
     def attach_files_to_message(
         self,
@@ -220,6 +307,16 @@ class FileService:
             raise NotFoundError("One or more files were not found")
 
         self.cache.invalidate_conversation_files(conversation_id)
+        logger.debug(
+            "Files attached to chat message",
+            extra={
+                "action": "message_file_attach",
+                "user_id": str(user.id),
+                "conversation_id": str(conversation_id),
+                "message_id": str(message_id),
+                "file_count": len(rows),
+            },
+        )
         return rows
 
     def _validate_upload(self, filename: str, content: bytes) -> tuple[str, bytes]:
@@ -236,5 +333,40 @@ class FileService:
         try:
             self.files_client.delete(provider_file_id)
         except ProviderError:
-            # Best-effort provider delete; still remove DB row.
-            pass
+            logger.warning(
+                "Provider file cleanup failed; continuing with database deletion",
+                extra={
+                    "action": "provider_file_delete",
+                    "provider": "openai",
+                    "provider_file_id": provider_file_id,
+                },
+            )
+
+    def _commit(
+        self,
+        *,
+        action: str,
+        user_id: uuid.UUID,
+        project_id: uuid.UUID | None = None,
+        conversation_id: uuid.UUID | None = None,
+        file_id: uuid.UUID | None = None,
+        provider_file_id: str | None = None,
+    ) -> None:
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            logger.exception(
+                "Database transaction failed during file operation",
+                extra={
+                    "action": action,
+                    "user_id": str(user_id),
+                    "project_id": str(project_id) if project_id else None,
+                    "conversation_id": (
+                        str(conversation_id) if conversation_id else None
+                    ),
+                    "file_id": str(file_id) if file_id else None,
+                    "provider_file_id": provider_file_id,
+                },
+            )
+            raise

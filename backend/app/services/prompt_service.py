@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 import redis
@@ -9,6 +10,9 @@ from app.models.user import User
 from app.repositories.prompt_repository import PromptRepository
 from app.services.cache_service import CacheService
 from app.services.project_service import ProjectService
+
+
+logger = logging.getLogger(__name__)
 
 
 class PromptService:
@@ -53,10 +57,23 @@ class PromptService:
                 temperature=temperature,
             )
 
-        self.db.commit()
+        self._commit(
+            action="prompt_upsert",
+            project_id=project_id,
+            user_id=user.id,
+        )
         self.db.refresh(prompt)
         self.cache.invalidate_prompt(project_id)
         self.cache.set_prompt(project_id, self._to_cache_payload(prompt))
+        logger.info(
+            "Project prompt update completed",
+            extra={
+                "action": "prompt_upsert",
+                "user_id": str(user.id),
+                "project_id": str(project_id),
+                "model": prompt.model,
+            },
+        )
         return prompt
 
     def _get_or_create_default(self, project_id: uuid.UUID) -> Prompt:
@@ -71,8 +88,16 @@ class PromptService:
             model=settings.openai_model,
             temperature=0.7,
         )
-        self.db.commit()
+        self._commit(action="prompt_default_create", project_id=project_id)
         self.db.refresh(prompt)
+        logger.info(
+            "Default project prompt created",
+            extra={
+                "action": "prompt_default_create",
+                "project_id": str(project_id),
+                "model": prompt.model,
+            },
+        )
         return prompt
 
     @staticmethod
@@ -84,3 +109,24 @@ class PromptService:
             "model": prompt.model,
             "temperature": prompt.temperature,
         }
+
+    def _commit(
+        self,
+        *,
+        action: str,
+        project_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+    ) -> None:
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            logger.exception(
+                "Database transaction failed during prompt operation",
+                extra={
+                    "action": action,
+                    "user_id": str(user_id) if user_id else None,
+                    "project_id": str(project_id),
+                },
+            )
+            raise

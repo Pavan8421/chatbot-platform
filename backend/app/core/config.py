@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = True
     api_v1_prefix: str = "/api/v1"
+    log_level: str = "INFO"
+    log_format: Literal["console", "json"] = "console"
 
     database_url: str = (
         "postgresql+psycopg://postgres:postgres@localhost:5432/chatbot_platform"
