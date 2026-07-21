@@ -3,7 +3,7 @@
 A full-stack, multi-user platform for creating prompt-driven AI agents and
 chatting with them through the OpenAI Responses API.
 
-**Live demo:** [https://chat-platform.up.railway.app](https://chat-platform.up.railway.app)
+**Live demo Link:** [https://chat-platform.up.railway.app](https://chat-platform.up.railway.app)
 
 ## Features
 
