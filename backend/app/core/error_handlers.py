@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.core.exceptions import AppError, ProviderError
+from app.core.exceptions import AppError, ProviderError, RateLimitError
 from app.core.request_context import get_request_id
 from app.schemas.error import ErrorResponse, FieldError
 
@@ -74,7 +74,11 @@ def register_error_handlers(app: FastAPI) -> None:
             if isinstance(exc, ProviderError)
             else exc.message
         )
-        headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+        headers = None
+        if exc.status_code == 401:
+            headers = {"WWW-Authenticate": "Bearer"}
+        elif isinstance(exc, RateLimitError):
+            headers = {"Retry-After": str(exc.retry_after)}
         return error_response(
             status_code=exc.status_code,
             detail=detail,

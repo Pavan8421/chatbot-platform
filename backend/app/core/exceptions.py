@@ -29,7 +29,14 @@ class ConflictError(AppError):
 
 
 class RateLimitError(AppError):
-    def __init__(self, message: str = "Too many requests", *, code: str = "rate_limited"):
+    def __init__(
+        self,
+        message: str = "Too many requests",
+        *,
+        code: str = "rate_limited",
+        retry_after: int = 1,
+    ):
+        self.retry_after = max(1, retry_after)
         super().__init__(message, status_code=429, code=code)
 
 

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.api.endpoints import health as health_endpoint
 from app.core.error_handlers import register_error_handlers
-from app.core.exceptions import ProviderError, UnauthorizedError
+from app.core.exceptions import ProviderError, RateLimitError, UnauthorizedError
 from app.core.request_context import reset_request_id, set_request_id
 from app.middleware.error_boundary import ErrorBoundaryMiddleware, _safe_traceback
 from app.middleware.request_id import RequestIdMiddleware
@@ -48,6 +48,10 @@ def _test_app() -> FastAPI:
     @app.get("/provider-error")
     def provider_error() -> None:
         raise ProviderError("Upstream echoed sensitive detail")
+
+    @app.get("/rate-limited")
+    def rate_limited() -> None:
+        raise RateLimitError(retry_after=42)
 
     @app.get("/unexpected-error")
     def unexpected_error() -> None:
@@ -127,6 +131,22 @@ def test_provider_error_detail_is_sanitized() -> None:
         "request_id": "request-503",
     }
     assert "sensitive" not in response.text
+
+
+def test_rate_limit_error_includes_retry_after_header() -> None:
+    with TestClient(_test_app()) as client:
+        response = client.get(
+            "/rate-limited",
+            headers={"X-Request-ID": "request-429"},
+        )
+
+    assert response.status_code == 429
+    assert response.json() == {
+        "detail": "Too many requests",
+        "code": "rate_limited",
+        "request_id": "request-429",
+    }
+    assert response.headers["Retry-After"] == "42"
 
 
 def test_unexpected_error_is_sanitized_and_keeps_request_id() -> None:

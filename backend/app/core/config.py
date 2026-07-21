@@ -1,7 +1,8 @@
 from functools import lru_cache
+from ipaddress import ip_network
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,17 +42,41 @@ class Settings(BaseSettings):
     openai_timeout_seconds: float = Field(default=60.0, gt=0)
 
     chat_history_limit: int = 20
-    chat_rate_limit: int = 30
-    chat_rate_window_seconds: int = 60
+    chat_rate_limit: int = Field(default=30, ge=0)
+    chat_rate_window_seconds: int = Field(default=60, gt=0)
 
-    upload_rate_limit: int = 20
-    upload_rate_window_seconds: int = 60
+    upload_rate_limit: int = Field(default=20, ge=0)
+    upload_rate_window_seconds: int = Field(default=60, gt=0)
 
+    auth_login_rate_limit: int = Field(default=5, ge=0)
+    auth_login_rate_window_seconds: int = Field(default=60, gt=0)
+    auth_register_rate_limit: int = Field(default=3, ge=0)
+    auth_register_rate_window_seconds: int = Field(default=300, gt=0)
+    auth_refresh_rate_limit: int = Field(default=10, ge=0)
+    auth_refresh_rate_window_seconds: int = Field(default=60, gt=0)
+
+    trusted_proxy_cidrs: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def trusted_proxy_cidr_list(self) -> list[str]:
+        return [
+            cidr.strip()
+            for cidr in self.trusted_proxy_cidrs.split(",")
+            if cidr.strip()
+        ]
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def validate_trusted_proxy_cidrs(cls, value: str) -> str:
+        for cidr in value.split(","):
+            if cidr.strip():
+                ip_network(cidr.strip(), strict=False)
+        return value
 
 
 @lru_cache

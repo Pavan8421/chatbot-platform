@@ -29,8 +29,12 @@ When the schema changes later: update models, then either alter Postgres manuall
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --no-proxy-headers
 ```
+
+The application resolves forwarded client IPs itself. Keep Uvicorn proxy-header
+processing disabled and set `TRUSTED_PROXY_CIDRS` to the comma-separated CIDRs
+of reverse proxies allowed to supply `X-Forwarded-For`.
 
 Health check: [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health)
 
