@@ -174,7 +174,7 @@ cd frontend
 npm run lint
 npm run build
 ```
-
+ 
 ## Production deployment
 
 The demo is deployed on Railway as separate frontend, backend, PostgreSQL, and
