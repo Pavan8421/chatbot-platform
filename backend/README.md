@@ -26,7 +26,7 @@ When the schema changes later: update models, then either alter Postgres manuall
 
 ## Run API
 
-```powershell
+```powershell 
 cd backend
 .\.venv\Scripts\Activate.ps1
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --no-proxy-headers
